@@ -1,0 +1,460 @@
+# NoteKeeper — Documento Técnico
+
+**Status:** decisões consolidadas; implementação não iniciada
+**Última atualização:** 09/12/2026
+**Documento de produto:** [planejamento-produto.md](./planejamento-produto.md)
+
+Este documento centraliza as decisões técnicas do NoteKeeper: stack, arquitetura, modelo de dados, comportamentos esperados, riscos, critérios técnicos e a sequência de implementação. O [planejamento de produto](./planejamento-produto.md) permanece como fonte para visão, escopo, requisitos funcionais e regras de negócio.
+
+---
+
+## 1. Contexto
+
+NoteKeeper é uma aplicação web pessoal, de usuário único, para notas com título, descrição e prioridade, organizadas por categorias com relacionamento muitos-para-muitos. O MVP tem CRUD de notas e categorias e filtro de notas por uma ou mais categorias, com semântica **OU**.
+
+Nenhum código de aplicação foi implementado até esta revisão. As decisões abaixo orientam a implementação e devem ser revisadas caso o produto mude.
+
+## 2. Restrições e premissas técnicas
+
+| Item | Premissa |
+|------|----------|
+| Plataforma | .NET 10 com ASP.NET Core MVC e Razor Views. |
+| Solução | `NoteKeeper.slnx`, com quatro projetos em `src/`. |
+| Persistência | EF Core 10.x + SQL Server (LocalDB em desenvolvimento). |
+| Validação | FluentValidation 12.x na camada Application. |
+| Entrega | Server-rendered; sem API pública, sem SPA e sem projeto separado de frontend. |
+| Frontend | Views, layout, CSS e JavaScript dentro de `NoteKeeper.Web`. |
+| Usuário | Único, sem login ou permissões. |
+| Testes | Sem testes automatizados nesta entrega; validação manual por checklist. |
+| Interface | Português do Brasil. |
+| Escopo | Somente filtro por categoria; sem busca, paginação ou ordenação configurável. |
+| Banco | Um único banco local; sem multi-tenancy. |
+| Versões | Não usar EF Core 11 (exige .NET 11); manter a linha 10.x compatível com o SDK. |
+
+## 3. Decisões técnicas consolidadas
+
+| Tema | Decisão | Justificativa / consequência |
+|------|---------|------------------------------|
+| Plataforma | .NET 10 + ASP.NET Core MVC | Versão estável instalada; MVC atende ao modelo server-rendered sem infraestrutura adicional. |
+| Estrutura | Clean Architecture em quatro projetos | `Domain`, `Application`, `Infrastructure` e `Web`, com dependências apontando para dentro. |
+| Modelo de entrega | Server-rendered com Razor Views | Cada requisição renderiza HTML no servidor; não há SPA nem hidratação no cliente. |
+| API pública | Nenhuma | As rotas MVC servem apenas as telas da própria aplicação; não há contrato JSON para consumo externo. |
+| Frontend | Dentro de `NoteKeeper.Web` | Views, layout, CSS e JavaScript convivem com os controllers; não há build ou deploy separado. |
+| Persistência | EF Core 10 + SQL Server (LocalDB) | Migrations versionadas; collation case-insensitive e índice único para categorias. |
+| Autenticação | Usuário único, sem login | Não há `UserId` no modelo; a aplicação não deve ser exposta publicamente. |
+| Prioridade | Enum de 3 níveis, padrão Média | `Baixa`, `Media` e `Alta`; sem prioridade nula e fácil de exibir como etiqueta. |
+| Filtro | OU (qualquer categoria) | A nota aparece se tiver ao menos uma categoria selecionada; sem seleção, todas são exibidas. |
+| Exclusão de categoria | Desvincular das notas | `ON DELETE CASCADE` apenas na tabela de vínculo; notas nunca são apagadas em cascata. |
+| Título de categoria | Único, ignorando caixa | Título aparado, validação amigável na Application e índice único no banco. |
+| Escopo extra | Somente filtro por categoria | Sem busca, ordenação configurável ou paginação nesta entrega. |
+| Validação | FluentValidation na Application | Regras independentes da UI e reutilizáveis; a Web traduz falhas para o `ModelState`. |
+| Testes | Sem testes automatizados nesta entrega | Dívida técnica registrada; a entrega será validada pelo checklist manual. |
+| Seed | Categorias e notas de exemplo | Facilita demonstrar o filtro desde a primeira execução; idempotente e restrito a Development. |
+| Auditoria | `CriadoEm`, `AtualizadoEm` e soft delete | Histórico básico e proteção contra exclusão acidental; sem tela de restauração no MVP. |
+| Obrigatoriedade | Nenhum campo da nota é obrigatório | Formulário aceita nota vazia; a prioridade assume Média. Categoria exige título. |
+| Identificadores | `int` com identity | Simples para aplicação local; chaves previsíveis e leves. |
+| Ordenação | Data de criação decrescente | Lista fixa no MVP; prioridade é apenas visual. |
+| Datas | UTC no banco, hora local na tela | Evita ambiguidade de fuso no armazenamento. |
+| Enum no banco | Texto (`nvarchar(20)`) | Facilita leitura em consultas e depuração. |
+| Erros de validação | `AppValidationException` → `ModelState` | O formulário é devolvido com mensagens, preservando os dados digitados. |
+| Pacotes | EF Core 10.0.x + FluentValidation 12.x | Compatíveis com .NET 10; não usar EF Core 11 nesta solução. |
+
+## 4. Arquitetura da solução
+
+### 4.1 Projetos e dependências
+
+```mermaid
+flowchart TD
+    Web["NoteKeeper.Web (MVC)"] --> App["NoteKeeper.Application"]
+    Web --> Infra["NoteKeeper.Infrastructure"]
+    Infra --> App
+    Infra --> Domain["NoteKeeper.Domain"]
+    App --> Domain
+```
+
+- `Domain` não referencia nenhum outro projeto nem pacotes de infraestrutura.
+- `Application` depende apenas de `Domain` e concentra casos de uso, DTOs, validadores e interfaces (portas).
+- `Infrastructure` implementa as portas com EF Core, contém o `DbContext`, mapeamentos, migrations e seed.
+- `Web` é a raiz de composição: controllers, view models, views Razor, CSS/JS e registro de DI.
+- `NoteKeeper.Web` é o **único ponto de entrada**: não existe projeto de API nem SPA separada.
+
+### 4.2 Responsabilidades
+
+| Camada | Responsabilidades |
+|--------|-------------------|
+| Domain | Entidades `Note` e `Category`, enum `NotePriority`, invariantes básicas. Sem EF Core, ASP.NET ou FluentValidation. |
+| Application | Serviços de caso de uso (`NoteService`, `CategoryService`), DTOs, validadores FluentValidation, interfaces `INoteRepository` e `ICategoryRepository`. |
+| Infrastructure | `NoteKeeperDbContext`, configurações de entidade, repositórios concretos, migrations e seeder. |
+| Web | Controllers, view models, views Razor, layout, CSS/JS, filtro de categorias, confirmações de exclusão e composição de dependências. |
+
+### 4.3 Estrutura de pastas prevista
+
+```text
+Notekeeper_2026/
+├─ NoteKeeper.slnx
+├─ src/
+│  ├─ NoteKeeper.Domain/
+│  │  ├─ Entities/
+│  │  │  ├─ Note.cs
+│  │  │  └─ Category.cs
+│  │  └─ Enums/
+│  │     └─ NotePriority.cs
+│  ├─ NoteKeeper.Application/
+│  │  ├─ Abstractions/
+│  │  │  ├─ INoteRepository.cs
+│  │  │  └─ ICategoryRepository.cs
+│  │  ├─ Notes/
+│  │  └─ Categories/
+│  ├─ NoteKeeper.Infrastructure/
+│  │  ├─ Persistence/
+│  │  │  ├─ NoteKeeperDbContext.cs
+│  │  │  ├─ Configurations/
+│  │  │  └─ Seed/
+│  │  ├─ Repositories/
+│  │  └─ Migrations/
+│  └─ NoteKeeper.Web/
+│     ├─ Controllers/
+│     ├─ ViewModels/
+│     ├─ Views/
+│     └─ wwwroot/
+└─ docs/
+```
+
+### 4.4 Fluxo de uma requisição
+
+```text
+Navegador → Controller (Web) → Service (Application) → Validator (FluentValidation)
+          → Repository (Application/Infrastructure) → DbContext → SQL Server
+          ← ViewModel ← View Razor (HTML renderizado no servidor)
+```
+
+- O controller não acessa `DbContext` nem entidades de domínio diretamente; trabalha com DTOs, view models e resultados validados.
+- Os controllers retornam páginas Razor. Não existem endpoints JSON públicos nem um frontend separado consumindo a aplicação.
+- Erros de validação são convertidos em `AppValidationException` na Application e mapeados para `ModelState` na Web.
+
+## 5. Modelo de dados
+
+### 5.1 Entidades
+
+**Note**
+
+| Campo | Tipo | Regras |
+|-------|------|--------|
+| `Id` | `int` (identity) | Chave primária. |
+| `Titulo` | `nvarchar(120)` | Opcional; exibido como "(Sem título)" quando vazio. |
+| `Descricao` | `nvarchar(4000)` | Opcional. |
+| `Prioridade` | `nvarchar(20)` | Enum convertido para texto; `Baixa`, `Media` ou `Alta`. |
+| `CriadoEm` | `datetime2` | UTC, automático. |
+| `AtualizadoEm` | `datetime2` | UTC, automático a cada alteração. |
+| `IsDeleted` | `bit` | `false` por padrão; filtro global de consulta. |
+
+**Category**
+
+| Campo | Tipo | Regras |
+|-------|------|--------|
+| `Id` | `int` (identity) | Chave primária. |
+| `Titulo` | `nvarchar(60)` | Obrigatório, aparado, único ignorando caixa. |
+| `CriadoEm` | `datetime2` | UTC, automático. |
+| `AtualizadoEm` | `datetime2` | UTC, automático. |
+
+**NoteCategory** (tabela de vínculo)
+
+| Campo | Tipo | Regras |
+|-------|------|--------|
+| `NoteId` | `int` | FK para `Note`, `ON DELETE CASCADE`. |
+| `CategoryId` | `int` | FK para `Category`, `ON DELETE CASCADE`. |
+| — | — | Chave primária composta (`NoteId`, `CategoryId`). |
+
+### 5.2 Diagrama
+
+```mermaid
+erDiagram
+    NOTE ||--o{ NOTE_CATEGORY : "possui"
+    CATEGORY ||--o{ NOTE_CATEGORY : "classifica"
+
+    NOTE {
+        int Id PK
+        string Titulo
+        string Descricao
+        string Prioridade
+        datetime CriadoEm
+        datetime AtualizadoEm
+        bool IsDeleted
+    }
+
+    CATEGORY {
+        int Id PK
+        string Titulo
+        datetime CriadoEm
+        datetime AtualizadoEm
+    }
+
+    NOTE_CATEGORY {
+        int NoteId PK
+        int CategoryId PK
+    }
+```
+
+### 5.3 Índices
+
+- `IX_Categories_Titulo` — único, aproveitando collation case-insensitive do SQL Server.
+- `IX_Notes_IsDeleted_CriadoEm` — apoia a listagem padrão (ativas, mais recentes primeiro).
+- `IX_NoteCategories_CategoryId` — apoia o filtro por categoria.
+
+### 5.4 Relacionamentos e cascata
+
+- `Note` e `Category` têm relacionamento muitos-para-muitos via `NoteCategories`.
+- A chave primária composta impede vínculos duplicados.
+- As duas FKs da tabela de vínculo usam `ON DELETE CASCADE`: excluir uma nota ou categoria remove apenas os vínculos correspondentes.
+- A exclusão de nota é lógica (`IsDeleted`); por isso não há cascata física em `Notes` no fluxo normal.
+- O filtro global de consulta esconde notas excluídas de listagens, filtros e edições.
+
+## 6. Comportamentos técnicos
+
+### 6.1 Soft delete de notas
+
+- A exclusão executada pelo usuário grava `IsDeleted = true` e atualiza `AtualizadoEm`.
+- Um filtro global de consulta (`HasQueryFilter`) garante que notas excluídas não apareçam em listagens, filtros ou carregamentos de edição.
+- Não há tela de lixeira no MVP; a restauração pode ser adicionada futuramente sem migration estrutural.
+- A exclusão de categoria não altera `IsDeleted` de nenhuma nota.
+
+### 6.2 Filtro por categorias (OU)
+
+- Sem categorias selecionadas, a consulta não aplica predicado de categoria e retorna todas as notas ativas.
+- Com N categorias, a nota é retornada se tiver pelo menos uma delas.
+- A consulta considera apenas notas ativas e inclui as categorias de cada nota para exibição.
+- A ordem da lista é `CriadoEm` decrescente.
+
+### 6.3 Unicidade de categoria
+
+- O título é aparado antes de salvar.
+- A validação na Application retorna mensagem amigável ("Já existe uma categoria com esse título").
+- O índice único no banco é a garantia final; violações concorrentes devem ser convertidas em erro de validação amigável.
+- O comportamento depende da collation; usar uma collation `CI` (case-insensitive) no banco para manter a regra consistente.
+
+### 6.4 Exclusão de categoria
+
+- A operação remove os vínculos e a categoria na mesma transação.
+- O cascade das FKs de `NoteCategories` limpa os vínculos, inclusive de notas soft-deleted.
+- As notas nunca são excluídas por consequência da exclusão de uma categoria.
+
+### 6.5 Validação e mapeamento de erros
+
+- Validadores ficam na Application e são executados pelos serviços de caso de uso.
+- Regras previstas:
+  - Nota: título até 120 caracteres; descrição até 4.000; prioridade deve ser um valor válido do enum.
+  - Categoria: título obrigatório, até 60 caracteres, sem duplicidade case-insensitive.
+- Falhas geram `AppValidationException`; a Web adiciona as mensagens ao `ModelState` e devolve o formulário preservando os dados digitados.
+- O `asp-validation-summary` exibe erros que não correspondem a um campo específico, como categorias inexistentes.
+
+### 6.6 Seed
+
+- Executado apenas em Development e somente quando o banco estiver vazio (idempotente).
+- Categorias: Trabalho, Pessoal e Estudos.
+- Notas: cerca de seis exemplos cobrindo as três prioridades, notas sem categoria, com uma categoria e com múltiplas categorias — o suficiente para demonstrar o filtro OU.
+- O seed não cria notas excluídas.
+
+### 6.7 Datas e ordenação
+
+- Persistência em UTC; conversão para o fuso local apenas na exibição.
+- `AtualizadoEm` é renovado em edições e na exclusão lógica.
+- A lista de notas é ordenada por `CriadoEm` decrescente.
+
+### 6.8 Migrations e inicialização
+
+- A migration inicial cria `Notes`, `Categories`, `NoteCategories`, índices e FKs.
+- A connection string fica em `appsettings.json` do projeto Web, apontando para LocalDB em desenvolvimento.
+- Em Development, a aplicação aplica migrations e executa o seed na inicialização.
+- Em produção, migrations devem ser aplicadas explicitamente no deploy; o seed não roda.
+
+## 7. Riscos e pontos de atenção técnicos
+
+| Ponto | Risco | Recomendação |
+|-------|-------|--------------|
+| Sem testes automatizados | Regressões silenciosas em filtro, unicidade e soft delete | Cumprir o checklist manual e criar projeto xUnit no próximo ciclo. |
+| Sem busca nem paginação | Lista degrada com muitas notas | Monitorar volume; busca e paginação são candidatos ao próximo ciclo. |
+| Sem autenticação | Qualquer pessoa com acesso ao app vê todas as notas | Executar localmente ou em rede privada; autenticação exigirá `UserId` no modelo. |
+| Soft delete sem lixeira | Usuário não consegue desfazer sozinho uma exclusão | Documentar o comportamento; tela de restauração no roadmap. |
+| Unicidade depende de collation | Ambiente com collation case-sensitive permitiria duplicatas | Fixar collation `CI` na criação do banco e validar manualmente. |
+| Concorrência na unicidade | Duas gravações simultâneas podem violar o índice único | Capturar a violação e devolver erro de validação amigável. |
+| Seed em produção | Dados de exemplo indesejados | Restringir o seed ao ambiente Development. |
+| Migration automática no startup | Falha de conexão impede a aplicação de subir em Development | Garantir LocalDB disponível e manter a migração explícita em produção. |
+| Campos da nota opcionais | Lista com itens sem identificação | Fallback "(Sem título)"; reavaliar a obrigatoriedade após uso real. |
+
+## 8. Roadmap de implementação em fases
+
+### 8.1 Princípios da sequência
+
+- Dependências apontam para dentro: domínio antes de aplicação, aplicação antes de infraestrutura, infraestrutura antes da interface.
+- Categorias vêm antes de notas, porque as notas dependem de categorias para o relacionamento e o filtro.
+- Cada fase termina com build limpo e, quando possível, verificação manual do fluxo entregue.
+- Não criar API, SPA ou projeto de frontend separado em nenhuma fase.
+- Testes automatizados ficam para o ciclo pós-MVP; até lá, vale o checklist manual.
+
+### 8.2 Visão geral
+
+| Fase | Foco | Depende de |
+|------|------|------------|
+| 0 | Preparação da solução e dependências | — |
+| 1 | Fundação de domínio e banco | 0 |
+| 2 | Categorias ponta a ponta | 1 |
+| 3 | Notas: núcleo e persistência | 2 |
+| 4 | Notas: interface e filtro | 3 |
+| 5 | Seed, integração e polimento | 4 |
+| 6 | Homologação e aceite | 5 |
+| 7 | Evolução pós-MVP | 6 |
+
+### 8.3 Fase 0 — Preparação da solução
+
+**Objetivo:** criar a base versionada, com projetos, referências e pacotes corretos.
+
+**Entregáveis:**
+- Solução `NoteKeeper.slnx`.
+- Quatro projetos em `src/`: `NoteKeeper.Domain`, `NoteKeeper.Application`, `NoteKeeper.Infrastructure` e `NoteKeeper.Web`.
+- Referências: Application → Domain; Infrastructure → Application e Domain; Web → Application e Infrastructure.
+- Pacotes: FluentValidation na Application; EF Core SqlServer e Design na Infrastructure; Design na Web.
+- Connection string de LocalDB e configuração inicial do `.gitignore`.
+
+**Critério de conclusão:** `dotnet build` da solução passa, sem API e sem projeto de frontend separado.
+
+**Dependência:** nenhuma.
+
+### 8.4 Fase 1 — Fundação de domínio e banco
+
+**Objetivo:** modelar o domínio e criar o schema inicial.
+
+**Entregáveis:**
+- Entidades `Note` e `Category`, enum `NotePriority`.
+- `NoteKeeperDbContext` e configurações de entidade (tamanhos, enum como texto, filtro global, índices e tabela de vínculo).
+- Migration `InitialCreate`.
+- Banco LocalDB configurado.
+
+**Critério de conclusão:** a migration cria `Notes`, `Categories` e `NoteCategories` com chaves, índices e FKs esperados; o banco é atualizado sem erros.
+
+**Dependência:** Fase 0.
+
+### 8.5 Fase 2 — Categorias ponta a ponta
+
+**Objetivo:** entregar o primeiro fluxo completo e validar a arquitetura em uma fatia vertical.
+
+**Entregáveis:**
+- `ICategoryRepository`, DTOs, `CategoryInput`, validador FluentValidation e `CategoryService`.
+- `CategoryRepository` com verificação de título único.
+- `CategoriesController` e views de listagem, criação, edição e exclusão.
+- Confirmação de exclusão e mensagens de sucesso/erro.
+
+**Critério de conclusão:** é possível criar, renomear, listar e excluir categorias; duplicatas são rejeitadas com mensagem clara. A preservação de notas ao excluir categoria será revalidada após a Fase 4.
+
+**Dependência:** Fase 1.
+
+### 8.6 Fase 3 — Notas: núcleo e persistência
+
+**Objetivo:** implementar as regras de notas, o relacionamento com categorias e a consulta de filtro.
+
+**Entregáveis:**
+- `INoteRepository`, `NoteDto`, `NoteInput`, validador FluentValidation e `NoteService`.
+- `NoteRepository` com inclusão de categorias, filtro OU, ordenação e soft delete.
+- Sincronização de categorias na criação/edição e validação de categorias inexistentes.
+- Registro dos repositórios e serviços na DI.
+
+**Critério de conclusão:** build limpo e revisão das regras de criação, edição, exclusão lógica e filtro; a validação funcional ocorre na Fase 4.
+
+**Dependência:** Fase 2.
+
+### 8.7 Fase 4 — Notas: interface e filtro
+
+**Objetivo:** expor o fluxo de notas na interface MVC.
+
+**Entregáveis:**
+- `NotesController`, view models e views de listagem, criação e edição.
+- Formulário com prioridade e seleção múltipla de categorias.
+- Filtro por categoria com semântica OU e comando para limpar.
+- Exibição de prioridade, categorias, data e estado vazio.
+- Confirmação de exclusão e mensagens de feedback.
+
+**Critério de conclusão:** os cenários de notas do checklist manual passam, incluindo filtro OU, limpeza do filtro, edição de vínculos e exclusão lógica.
+
+**Dependência:** Fase 3.
+
+### 8.8 Fase 5 — Seed, integração e polimento
+
+**Objetivo:** integrar os fluxos, preparar a demonstração e ajustar a experiência.
+
+**Entregáveis:**
+- Seeder idempotente com categorias e notas de exemplo, restrito a Development.
+- Aplicação de migrations e seed na inicialização em Development.
+- Navegação entre notas e categorias, layout, estados vazios e responsividade.
+- Revisão de textos e mensagens em PT-BR.
+
+**Critério de conclusão:** a aplicação sobe em banco vazio com dados de exemplo; reiniciar não duplica o seed; a jornada completa funciona.
+
+**Dependência:** Fase 4.
+
+### 8.9 Fase 6 — Homologação e aceite
+
+**Objetivo:** validar o MVP contra os critérios de produto e técnicos.
+
+**Entregáveis:**
+- Execução completa do checklist manual.
+- Correção de defeitos encontrados.
+- Verificação dos critérios de aceite de produto e dos critérios técnicos de pronto.
+- Atualização dos documentos se alguma decisão mudar.
+
+**Critério de conclusão:** todos os critérios de aceite estão marcados e não há defeito bloqueante conhecido.
+
+**Dependência:** Fase 5.
+
+### 8.10 Fase 7 — Evolução pós-MVP
+
+**Objetivo:** reduzir dívida técnica e evoluir o produto em incrementos independentes.
+
+**Ordem sugerida:**
+1. Testes automatizados (xUnit) para filtro, unicidade, soft delete e validações.
+2. Busca textual por título e descrição.
+3. Paginação da lista.
+4. Ordenação por prioridade.
+5. Autenticação multiusuário com `UserId`.
+6. Lixeira e restauração de notas.
+
+**Critério de conclusão:** cada item entra como incremento separado, com testes antes de refatorações estruturais.
+
+**Dependência:** Fase 6.
+
+## 9. Critérios técnicos de pronto
+
+- [ ] Solução com quatro projetos e dependências apontando para dentro.
+- [ ] `dotnet build` sem erros.
+- [ ] Migration cria tabelas, índices e FKs esperados.
+- [ ] Nenhuma API pública exposta; rotas servem apenas as páginas da aplicação.
+- [ ] Interface server-rendered com Razor Views, sem SPA ou projeto separado.
+- [ ] Views, CSS e JavaScript entregues pelo próprio `NoteKeeper.Web`.
+- [ ] Soft delete oculta notas excluídas de listagens, filtros e edições.
+- [ ] Unicidade de categoria garantida na Application e no banco.
+- [ ] Validações retornam mensagens no formulário sem perder os dados digitados.
+- [ ] Seed idempotente e restrito a Development.
+- [ ] Connection string local sem segredos versionados.
+- [ ] Checklist manual concluído.
+
+## 10. Checklist de validação manual
+
+Como esta entrega não terá testes automatizados, executar antes de considerar o MVP concluído:
+
+1. Criar nota sem categoria e confirmar que aparece na lista e no filtro "todas".
+2. Criar nota com duas categorias e confirmar as duas etiquetas na lista.
+3. Filtrar por uma categoria e conferir que notas sem ela não aparecem.
+4. Filtrar por duas categorias e confirmar a semântica OU (notas com apenas uma delas aparecem).
+5. Limpar o filtro e confirmar o retorno de todas as notas ativas.
+6. Editar uma nota e verificar que `AtualizadoEm` mudou e que o vínculo de categorias foi preservado.
+7. Excluir uma nota e confirmar que ela some da lista e do filtro.
+8. Criar categoria "Trabalho" e tentar "trabalho"/" TRABALHO "; ambas devem ser rejeitadas.
+9. Renomear categoria e confirmar que as notas vinculadas continuam associadas.
+10. Excluir categoria em uso e confirmar que as notas permanecem, sem a categoria.
+11. Reiniciar a aplicação e confirmar que o seed não duplica dados.
+12. Criar nota com título em branco e confirmar a exibição "(Sem título)".
+13. Acessar a edição de uma nota excluída pela URL e confirmar que o registro não é encontrado.
+14. Confirmar que as respostas são páginas HTML server-rendered e que não há endpoints JSON de API.
+15. Navegar pelas telas de notas e categorias em uma janela pequena.
+
+## 11. Próximo passo
+
+Aprovar este documento e iniciar pela Fase 0. Nenhum código de aplicação deve ser criado antes da aprovação do planejamento e deste documento técnico.
