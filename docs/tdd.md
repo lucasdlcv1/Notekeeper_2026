@@ -1,10 +1,10 @@
 # NoteKeeper — Documento Técnico
 
-**Status:** decisões consolidadas; implementação não iniciada
-**Última atualização:** 09/12/2026
-**Documento de produto:** [planejamento-produto.md](./planejamento-produto.md)
+**Status:** decisões consolidadas; Fase 0 concluída
+**Última atualização:** 10/12/2026
+**Documento de produto:** [prd.md](./prd.md)
 
-Este documento centraliza as decisões técnicas do NoteKeeper: stack, arquitetura, modelo de dados, comportamentos esperados, riscos, critérios técnicos e a sequência de implementação. O [planejamento de produto](./planejamento-produto.md) permanece como fonte para visão, escopo, requisitos funcionais e regras de negócio.
+Este documento centraliza as decisões técnicas do NoteKeeper: stack, arquitetura, modelo de dados, comportamentos esperados, riscos, critérios técnicos e a sequência de implementação. O [planejamento de produto](./prd.md) permanece como fonte para visão, escopo, requisitos funcionais e regras de negócio.
 
 ---
 
@@ -12,7 +12,7 @@ Este documento centraliza as decisões técnicas do NoteKeeper: stack, arquitetu
 
 NoteKeeper é uma aplicação web pessoal, de usuário único, para notas com título, descrição e prioridade, organizadas por categorias com relacionamento muitos-para-muitos. O MVP tem CRUD de notas e categorias e filtro de notas por uma ou mais categorias, com semântica **OU**.
 
-Nenhum código de aplicação foi implementado até esta revisão. As decisões abaixo orientam a implementação e devem ser revisadas caso o produto mude.
+A Fase 0 (solução e projetos) está implementada; ainda não há código de domínio, aplicação ou interface. As decisões abaixo orientam as próximas fases e devem ser revisadas caso o produto mude.
 
 ## 2. Restrições e premissas técnicas
 
@@ -20,7 +20,7 @@ Nenhum código de aplicação foi implementado até esta revisão. As decisões 
 |------|----------|
 | Plataforma | .NET 10 com ASP.NET Core MVC e Razor Views. |
 | Solução | `NoteKeeper.slnx`, com quatro projetos em `src/`. |
-| Persistência | EF Core 10.x + SQL Server (LocalDB em desenvolvimento). |
+| Persistência | EF Core 10.0.16 + SQL Server 2022 (Docker em desenvolvimento; LocalDB como alternativa). |
 | Validação | FluentValidation 12.x na camada Application. |
 | Entrega | Server-rendered; sem API pública, sem SPA e sem projeto separado de frontend. |
 | Frontend | Views, layout, CSS e JavaScript dentro de `NoteKeeper.Web`. |
@@ -31,6 +31,13 @@ Nenhum código de aplicação foi implementado até esta revisão. As decisões 
 | Banco | Um único banco local; sem multi-tenancy. |
 | Versões | Não usar EF Core 11 (exige .NET 11); manter a linha 10.x compatível com o SDK. |
 
+### 2.1 Ambiente de desenvolvimento
+
+- SDK .NET 10.0.103; EF Core tools 10.0.16.
+- SQL Server 2022 em Docker em `localhost,1433`, banco `NoteKeeperDb`, collation `SQL_Latin1_General_CP1_CI_AS` (case-insensitive).
+- A senha e a connection string de desenvolvimento ficam em user secrets (`ConnectionStrings:DefaultConnection`), fora do repositório.
+- LocalDB permanece como alternativa caso não haja Docker disponível.
+
 ## 3. Decisões técnicas consolidadas
 
 | Tema | Decisão | Justificativa / consequência |
@@ -40,7 +47,7 @@ Nenhum código de aplicação foi implementado até esta revisão. As decisões 
 | Modelo de entrega | Server-rendered com Razor Views | Cada requisição renderiza HTML no servidor; não há SPA nem hidratação no cliente. |
 | API pública | Nenhuma | As rotas MVC servem apenas as telas da própria aplicação; não há contrato JSON para consumo externo. |
 | Frontend | Dentro de `NoteKeeper.Web` | Views, layout, CSS e JavaScript convivem com os controllers; não há build ou deploy separado. |
-| Persistência | EF Core 10 + SQL Server (LocalDB) | Migrations versionadas; collation case-insensitive e índice único para categorias. |
+| Persistência | EF Core 10 + SQL Server 2022 | Migrations versionadas; collation CI confirmada (`SQL_Latin1_General_CP1_CI_AS`) e índice único para categorias. |
 | Autenticação | Usuário único, sem login | Não há `UserId` no modelo; a aplicação não deve ser exposta publicamente. |
 | Prioridade | Enum de 3 níveis, padrão Média | `Baixa`, `Media` e `Alta`; sem prioridade nula e fácil de exibir como etiqueta. |
 | Filtro | OU (qualquer categoria) | A nota aparece se tiver ao menos uma categoria selecionada; sem seleção, todas são exibidas. |
@@ -263,7 +270,7 @@ erDiagram
 ### 6.8 Migrations e inicialização
 
 - A migration inicial cria `Notes`, `Categories`, `NoteCategories`, índices e FKs.
-- A connection string fica em `appsettings.json` do projeto Web, apontando para LocalDB em desenvolvimento.
+- O `appsettings.json` do projeto Web traz a string padrão de LocalDB (sem segredo); na máquina de desenvolvimento, a string real do SQL Server 2022 em Docker é fornecida por user secrets (`ConnectionStrings:DefaultConnection`).
 - Em Development, a aplicação aplica migrations e executa o seed na inicialização.
 - Em produção, migrations devem ser aplicadas explicitamente no deploy; o seed não roda.
 
@@ -278,8 +285,9 @@ erDiagram
 | Unicidade depende de collation | Ambiente com collation case-sensitive permitiria duplicatas | Fixar collation `CI` na criação do banco e validar manualmente. |
 | Concorrência na unicidade | Duas gravações simultâneas podem violar o índice único | Capturar a violação e devolver erro de validação amigável. |
 | Seed em produção | Dados de exemplo indesejados | Restringir o seed ao ambiente Development. |
-| Migration automática no startup | Falha de conexão impede a aplicação de subir em Development | Garantir LocalDB disponível e manter a migração explícita em produção. |
+| Migration automática no startup | Falha de conexão impede a aplicação de subir em Development | Garantir SQL Server disponível e manter a migração explícita em produção. |
 | Campos da nota opcionais | Lista com itens sem identificação | Fallback "(Sem título)"; reavaliar a obrigatoriedade após uso real. |
+| Container Docker sem volume | Dados são perdidos se o container for recriado | Criar volume nomeado ou documentar que o container não deve ser removido. |
 
 ## 8. Roadmap de implementação em fases
 
@@ -313,7 +321,7 @@ erDiagram
 - Quatro projetos em `src/`: `NoteKeeper.Domain`, `NoteKeeper.Application`, `NoteKeeper.Infrastructure` e `NoteKeeper.Web`.
 - Referências: Application → Domain; Infrastructure → Application e Domain; Web → Application e Infrastructure.
 - Pacotes: FluentValidation na Application; EF Core SqlServer e Design na Infrastructure; Design na Web.
-- Connection string de LocalDB e configuração inicial do `.gitignore`.
+- Connection string de desenvolvimento (SQL Server em Docker via user secrets; LocalDB como padrão no `appsettings.json`) e `.gitignore` conferido.
 
 **Critério de conclusão:** `dotnet build` da solução passa, sem API e sem projeto de frontend separado.
 
@@ -327,7 +335,7 @@ erDiagram
 - Entidades `Note` e `Category`, enum `NotePriority`.
 - `NoteKeeperDbContext` e configurações de entidade (tamanhos, enum como texto, filtro global, índices e tabela de vínculo).
 - Migration `InitialCreate`.
-- Banco LocalDB configurado.
+- Banco SQL Server configurado.
 
 **Critério de conclusão:** a migration cria `Notes`, `Categories` e `NoteCategories` com chaves, índices e FKs esperados; o banco é atualizado sem erros.
 
@@ -457,4 +465,4 @@ Como esta entrega não terá testes automatizados, executar antes de considerar 
 
 ## 11. Próximo passo
 
-Aprovar este documento e iniciar pela Fase 0. Nenhum código de aplicação deve ser criado antes da aprovação do planejamento e deste documento técnico.
+Fase 0 concluída com build limpo. Próximo passo: Fase 1 — Fundação de domínio e banco.

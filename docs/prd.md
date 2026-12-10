@@ -2,7 +2,7 @@
 
 **Status:** MVP definido
 **Última atualização:** 09/12/2026
-**Documento técnico:** [documento-tecnico.md](./documento-tecnico.md) — decisões de arquitetura, modelo de dados, comportamentos, critérios técnicos e roadmap de implementação.
+**Documento técnico:** [tdd.md](./tdd.md) — decisões de arquitetura, modelo de dados, comportamentos, critérios técnicos e roadmap de implementação.
 
 ---
 
@@ -133,4 +133,4 @@ Proposta do MVP: CRUD de notas e categorias, relacionamento muitos-para-muitos e
 
 ## 10. Referências
 
-- [Documento técnico](./documento-tecnico.md) — decisões técnicas, arquitetura, modelo de dados, riscos técnicos e roadmap de implementação em fases.
+- [Documento técnico](./tdd.md) — decisões técnicas, arquitetura, modelo de dados, riscos técnicos e roadmap de implementação em fases.
