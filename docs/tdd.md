@@ -1,6 +1,6 @@
 # NoteKeeper — Documento Técnico
 
-**Status:** decisões consolidadas; Fase 0 concluída
+**Status:** decisões consolidadas; Fases 0, 1 e 2 concluídas
 **Última atualização:** 10/12/2026
 **Documento de produto:** [prd.md](./prd.md)
 
@@ -12,7 +12,7 @@ Este documento centraliza as decisões técnicas do NoteKeeper: stack, arquitetu
 
 NoteKeeper é uma aplicação web pessoal, de usuário único, para notas com título, descrição e prioridade, organizadas por categorias com relacionamento muitos-para-muitos. O MVP tem CRUD de notas e categorias e filtro de notas por uma ou mais categorias, com semântica **OU**.
 
-A Fase 0 (solução e projetos) está implementada; ainda não há código de domínio, aplicação ou interface. As decisões abaixo orientam as próximas fases e devem ser revisadas caso o produto mude.
+As Fases 0, 1 e 2 estão implementadas: solução, projetos, domínio, schema inicial e o fluxo de categorias ponta a ponta. O CRUD de notas ainda não existe. As decisões abaixo orientam as próximas fases e devem ser revisadas caso o produto mude.
 
 ## 2. Restrições e premissas técnicas
 
@@ -33,8 +33,8 @@ A Fase 0 (solução e projetos) está implementada; ainda não há código de do
 
 ### 2.1 Ambiente de desenvolvimento
 
-- SDK .NET 10.0.103; EF Core tools 10.0.16.
-- SQL Server 2022 em Docker em `localhost,1433`, banco `NoteKeeperDb`, collation `SQL_Latin1_General_CP1_CI_AS` (case-insensitive).
+- SDK .NET 10 (testado com 10.0.405); EF Core tools 10.0.16.
+- SQL Server 2022 em Docker (`notekeeper-sql`, volume `notekeeper-sql-data`) em `localhost,1433`, banco `NoteKeeperDb`, collation `SQL_Latin1_General_CP1_CI_AS` (case-insensitive).
 - A senha e a connection string de desenvolvimento ficam em user secrets (`ConnectionStrings:DefaultConnection`), fora do repositório.
 - LocalDB permanece como alternativa caso não haja Docker disponível.
 
@@ -91,7 +91,7 @@ flowchart TD
 |--------|-------------------|
 | Domain | Entidades `Note` e `Category`, enum `NotePriority`, invariantes básicas. Sem EF Core, ASP.NET ou FluentValidation. |
 | Application | Serviços de caso de uso (`NoteService`, `CategoryService`), DTOs, validadores FluentValidation, interfaces `INoteRepository` e `ICategoryRepository`. |
-| Infrastructure | `NoteKeeperDbContext`, configurações de entidade, repositórios concretos, migrations e seeder. |
+| Infrastructure | `NoteKeeperDbContext`, configurações de entidade, entidade de vínculo `NoteCategory`, repositórios concretos, migrations e seeder. |
 | Web | Controllers, view models, views Razor, layout, CSS/JS, filtro de categorias, confirmações de exclusão e composição de dependências. |
 
 ### 4.3 Estrutura de pastas prevista
@@ -110,18 +110,23 @@ Notekeeper_2026/
 │  │  ├─ Abstractions/
 │  │  │  ├─ INoteRepository.cs
 │  │  │  └─ ICategoryRepository.cs
+│  │  ├─ Categories/
 │  │  ├─ Notes/
-│  │  └─ Categories/
+│  │  ├─ Exceptions/
+│  │  └─ DependencyInjection.cs
 │  ├─ NoteKeeper.Infrastructure/
+│  │  ├─ DependencyInjection.cs
 │  │  ├─ Persistence/
 │  │  │  ├─ NoteKeeperDbContext.cs
+│  │  │  ├─ Entities/
+│  │  │  │  └─ NoteCategory.cs
 │  │  │  ├─ Configurations/
 │  │  │  └─ Seed/
 │  │  ├─ Repositories/
 │  │  └─ Migrations/
 │  └─ NoteKeeper.Web/
 │     ├─ Controllers/
-│     ├─ ViewModels/
+│     ├─ Models/
 │     ├─ Views/
 │     └─ wwwroot/
 └─ docs/
@@ -237,7 +242,7 @@ erDiagram
 - O título é aparado antes de salvar.
 - A validação na Application retorna mensagem amigável ("Já existe uma categoria com esse título").
 - O índice único no banco é a garantia final; violações concorrentes devem ser convertidas em erro de validação amigável.
-- O comportamento depende da collation; usar uma collation `CI` (case-insensitive) no banco para manter a regra consistente.
+- A collation `CI` é fixada explicitamente nas colunas de texto (`SQL_Latin1_General_CP1_CI_AS`), para que a regra não dependa apenas da collation do servidor.
 
 ### 6.4 Exclusão de categoria
 
@@ -282,12 +287,12 @@ erDiagram
 | Sem busca nem paginação | Lista degrada com muitas notas | Monitorar volume; busca e paginação são candidatos ao próximo ciclo. |
 | Sem autenticação | Qualquer pessoa com acesso ao app vê todas as notas | Executar localmente ou em rede privada; autenticação exigirá `UserId` no modelo. |
 | Soft delete sem lixeira | Usuário não consegue desfazer sozinho uma exclusão | Documentar o comportamento; tela de restauração no roadmap. |
-| Unicidade depende de collation | Ambiente com collation case-sensitive permitiria duplicatas | Fixar collation `CI` na criação do banco e validar manualmente. |
+| Unicidade depende de collation | Ambiente com collation case-sensitive permitiria duplicatas | Collation `CI` fixada explicitamente nas colunas de texto; validar manualmente a unicidade case-insensitive. |
 | Concorrência na unicidade | Duas gravações simultâneas podem violar o índice único | Capturar a violação e devolver erro de validação amigável. |
 | Seed em produção | Dados de exemplo indesejados | Restringir o seed ao ambiente Development. |
 | Migration automática no startup | Falha de conexão impede a aplicação de subir em Development | Garantir SQL Server disponível e manter a migração explícita em produção. |
 | Campos da nota opcionais | Lista com itens sem identificação | Fallback "(Sem título)"; reavaliar a obrigatoriedade após uso real. |
-| Container Docker sem volume | Dados são perdidos se o container for recriado | Criar volume nomeado ou documentar que o container não deve ser removido. |
+| Container Docker sem volume | Dados são perdidos se o container for recriado | O ambiente de desenvolvimento usa o container `notekeeper-sql` com o volume nomeado `notekeeper-sql-data`. |
 
 ## 8. Roadmap de implementação em fases
 
@@ -329,6 +334,8 @@ erDiagram
 
 ### 8.4 Fase 1 — Fundação de domínio e banco
 
+**Status:** concluída em 10/12/2026.
+
 **Objetivo:** modelar o domínio e criar o schema inicial.
 
 **Entregáveis:**
@@ -342,6 +349,8 @@ erDiagram
 **Dependência:** Fase 0.
 
 ### 8.5 Fase 2 — Categorias ponta a ponta
+
+**Status:** concluída em 10/12/2026.
 
 **Objetivo:** entregar o primeiro fluxo completo e validar a arquitetura em uma fatia vertical.
 
@@ -465,4 +474,4 @@ Como esta entrega não terá testes automatizados, executar antes de considerar 
 
 ## 11. Próximo passo
 
-Fase 0 concluída com build limpo. Próximo passo: Fase 1 — Fundação de domínio e banco.
+Fases 0, 1 e 2 concluídas com build limpo, banco atualizado, schema verificado e fluxo de categorias validado. Próximo passo: Fase 3 — Notas: núcleo e persistência.

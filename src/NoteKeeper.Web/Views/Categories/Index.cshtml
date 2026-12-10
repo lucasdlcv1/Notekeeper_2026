@@ -1,0 +1,56 @@
+@model IReadOnlyList<CategoryListItemViewModel>
+@{
+    ViewData["Title"] = "Categorias";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h1 class="h3 mb-1">Categorias</h1>
+        <p class="text-muted mb-0">Organize suas notas em categorias reutilizáveis.</p>
+    </div>
+    <a class="btn btn-primary" asp-action="Create">Nova categoria</a>
+</div>
+
+@if (Model.Count == 0)
+{
+    <div class="card border-0 shadow-sm">
+        <div class="card-body text-center py-5">
+            <h2 class="h5">Nenhuma categoria cadastrada</h2>
+            <p class="text-muted mb-3">Crie a primeira categoria para organizar suas notas.</p>
+            <a class="btn btn-primary" asp-action="Create">Nova categoria</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-hover align-middle bg-white shadow-sm">
+            <thead>
+                <tr>
+                    <th scope="col">Título</th>
+                    <th scope="col">Criada em</th>
+                    <th scope="col">Atualizada em</th>
+                    <th scope="col" class="text-end">Ações</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (CategoryListItemViewModel category in Model)
+                {
+                    <tr>
+                        <td class="fw-semibold">@category.Titulo</td>
+                        <td>@category.CriadoEm.ToLocalTimeFromUtc().ToString("dd/MM/yyyy HH:mm")</td>
+                        <td>@category.AtualizadoEm.ToLocalTimeFromUtc().ToString("dd/MM/yyyy HH:mm")</td>
+                        <td class="text-end text-nowrap">
+                            <a class="btn btn-sm btn-outline-secondary"
+                               asp-action="Edit"
+                               asp-route-id="@category.Id">Editar</a>
+                            <a class="btn btn-sm btn-outline-danger"
+                               asp-action="Delete"
+                               asp-route-id="@category.Id">Excluir</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

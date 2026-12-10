@@ -2,7 +2,7 @@
 
 Aplicação web pessoal para registrar notas rápidas com prioridade (**Baixa**, **Média** ou **Alta**) e organizá-las em categorias reutilizáveis. A lista de notas pode ser filtrada por uma ou várias categorias, com semântica **OU**: a nota aparece se tiver pelo menos uma das categorias selecionadas.
 
-> **Status:** em desenvolvimento — Fase 0 (fundação) concluída. O CRUD de notas e categorias ainda não foi implementado.
+> **Status:** em desenvolvimento — Fase 2 (categorias ponta a ponta) concluída. O CRUD de notas ainda não foi implementado.
 
 ## Stack
 
@@ -51,7 +51,7 @@ Notekeeper_2026/
 
 ## Requisitos
 
-- [.NET SDK 10](https://dotnet.microsoft.com/download) (testado com 10.0.103)
+- [.NET SDK 10](https://dotnet.microsoft.com/download) (testado com 10.0.405)
 - SQL Server 2022 — via Docker (recomendado) ou LocalDB
 - `dotnet-ef` 10.0.16 (opcional, para migrations)
 
@@ -69,6 +69,7 @@ Notekeeper_2026/
    docker run -d --name notekeeper-sql `
      -e "ACCEPT_EULA=Y" `
      -e "MSSQL_SA_PASSWORD=<sua-senha-forte>" `
+     -e "MSSQL_COLLATION=SQL_Latin1_General_CP1_CI_AS" `
      -p 1433:1433 `
      -v notekeeper-sql-data:/var/opt/mssql `
      mcr.microsoft.com/mssql/server:2022-latest
@@ -84,7 +85,17 @@ Notekeeper_2026/
 
    O `appsettings.json` mantém a string padrão de LocalDB para quem não usa Docker.
 
-4. Execute a aplicação:
+4. Aplique a migration inicial (na primeira execução):
+
+   ```powershell
+   $env:ASPNETCORE_ENVIRONMENT = "Development"
+
+   dotnet ef database update `
+     --project src/NoteKeeper.Infrastructure `
+     --startup-project src/NoteKeeper.Web
+   ```
+
+5. Execute a aplicação:
 
    ```powershell
    dotnet run --project src/NoteKeeper.Web
@@ -94,14 +105,17 @@ Notekeeper_2026/
 
 ## Banco de dados
 
-- O banco `NoteKeeperDb` será criado pelas migrations da Fase 1.
-- A collation do servidor deve ser **case-insensitive** (`SQL_Latin1_General_CP1_CI_AS`), garantindo a regra de título único de categoria sem diferenciar maiúsculas de minúsculas.
-- Para criar/aplicar migrations (a partir da Fase 1):
+- O banco `NoteKeeperDb` é criado pela migration `InitialCreate` da Fase 1.
+- A collation do servidor deve ser **case-insensitive** (`SQL_Latin1_General_CP1_CI_AS`), garantindo a regra de título único de categoria sem diferenciar maiúsculas de minúsculas. O mapeamento também fixa essa collation nas colunas de texto, para não depender apenas do ambiente.
+- Para criar/aplicar migrations, carregue primeiro o ambiente de Development (necessário para os user secrets):
 
   ```powershell
+  $env:ASPNETCORE_ENVIRONMENT = "Development"
+
   dotnet ef migrations add InitialCreate `
     --project src/NoteKeeper.Infrastructure `
-    --startup-project src/NoteKeeper.Web
+    --startup-project src/NoteKeeper.Web `
+    --output-dir Migrations
 
   dotnet ef database update `
     --project src/NoteKeeper.Infrastructure `
@@ -113,8 +127,8 @@ Notekeeper_2026/
 | Fase | Entrega | Status |
 |------|---------|--------|
 | 0 | Solução, projetos, referências e pacotes | ✅ Concluída |
-| 1 | Domínio e schema inicial (entidades, `DbContext`, migration) | Pendente |
-| 2 | Categorias ponta a ponta | Pendente |
+| 1 | Domínio e schema inicial (entidades, `DbContext`, migration) | ✅ Concluída |
+| 2 | Categorias ponta a ponta | ✅ Concluída |
 | 3 | Notas: núcleo e persistência | Pendente |
 | 4 | Notas: interface e filtro OU | Pendente |
 | 5 | Seed, integração e polimento | Pendente |
