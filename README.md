@@ -2,7 +2,7 @@
 
 Aplicação web pessoal para registrar notas rápidas com prioridade (**Baixa**, **Média** ou **Alta**) e organizá-las em categorias reutilizáveis. A lista de notas pode ser filtrada por uma ou várias categorias, com semântica **OU**: a nota aparece se tiver pelo menos uma das categorias selecionadas.
 
-> **Status:** em desenvolvimento — Fase 2 (categorias ponta a ponta) concluída. O CRUD de notas ainda não foi implementado.
+> **Status:** em desenvolvimento — Fase 4 (interface de notas e filtro OU) concluída e validada manualmente. A próxima etapa é a Fase 5 (seed, integração e polimento).
 
 ## Stack
 
@@ -129,11 +129,13 @@ Notekeeper_2026/
 | 0 | Solução, projetos, referências e pacotes | ✅ Concluída |
 | 1 | Domínio e schema inicial (entidades, `DbContext`, migration) | ✅ Concluída |
 | 2 | Categorias ponta a ponta | ✅ Concluída |
-| 3 | Notas: núcleo e persistência | Pendente |
-| 4 | Notas: interface e filtro OU | Pendente |
+| 3 | Notas: núcleo e persistência | ✅ Concluída |
+| 4 | Notas: interface e filtro OU | ✅ Concluída |
 | 5 | Seed, integração e polimento | Pendente |
 | 6 | Homologação e aceite | Pendente |
 | 7 | Evolução pós-MVP (testes, busca, paginação, etc.) | Pendente |
+
+A interface de notas e o filtro OU estão implementados e validados manualmente. A próxima etapa é a Fase 5.
 
 ## Documentação
 

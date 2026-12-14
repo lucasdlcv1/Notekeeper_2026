@@ -1,8 +1,9 @@
 # NoteKeeper — Planejamento de Produto
 
-**Status:** MVP definido
-**Última atualização:** 09/12/2026
+**Status:** MVP definido — Fases 0–4 concluídas; Fase 5 pendente
+**Última atualização:** 14/12/2026
 **Documento técnico:** [tdd.md](./tdd.md) — decisões de arquitetura, modelo de dados, comportamentos, critérios técnicos e roadmap de implementação.
+**Fase 4:** interface de notas, filtro OU e confirmação de exclusão implementados e validados manualmente.
 
 ---
 

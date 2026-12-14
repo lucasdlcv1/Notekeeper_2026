@@ -1,7 +1,7 @@
 # NoteKeeper — Documento Técnico
 
-**Status:** decisões consolidadas; Fases 0, 1 e 2 concluídas
-**Última atualização:** 10/12/2026
+**Status:** decisões consolidadas; Fases 0–4 concluídas; Fase 5 pendente
+**Última atualização:** 14/12/2026
 **Documento de produto:** [prd.md](./prd.md)
 
 Este documento centraliza as decisões técnicas do NoteKeeper: stack, arquitetura, modelo de dados, comportamentos esperados, riscos, critérios técnicos e a sequência de implementação. O [planejamento de produto](./prd.md) permanece como fonte para visão, escopo, requisitos funcionais e regras de negócio.
@@ -12,7 +12,7 @@ Este documento centraliza as decisões técnicas do NoteKeeper: stack, arquitetu
 
 NoteKeeper é uma aplicação web pessoal, de usuário único, para notas com título, descrição e prioridade, organizadas por categorias com relacionamento muitos-para-muitos. O MVP tem CRUD de notas e categorias e filtro de notas por uma ou mais categorias, com semântica **OU**.
 
-As Fases 0, 1 e 2 estão implementadas: solução, projetos, domínio, schema inicial e o fluxo de categorias ponta a ponta. O CRUD de notas ainda não existe. As decisões abaixo orientam as próximas fases e devem ser revisadas caso o produto mude.
+As Fases 0, 1, 2, 3 e 4 estão implementadas: solução, projetos, domínio, schema inicial, o fluxo de categorias ponta a ponta, o núcleo/persistência de notas e a interface de notas com filtro OU. O CRUD de notas está acessível pela navegação principal, com validação manual concluída. A próxima etapa é a Fase 5 (seed, integração e polimento). As decisões abaixo orientam as próximas fases e devem ser revisadas caso o produto mude.
 
 ## 2. Restrições e premissas técnicas
 
@@ -279,6 +279,16 @@ erDiagram
 - Em Development, a aplicação aplica migrations e executa o seed na inicialização.
 - Em produção, migrations devem ser aplicadas explicitamente no deploy; o seed não roda.
 
+### 6.9 Interface de notas (Fase 4)
+
+- `NotesController` expõe listagem com filtro, criação, edição e exclusão. O controller depende de `INoteService` e `ICategoryService`, sem acessar `DbContext` ou entidades de domínio.
+- View models dedicados (`NotesIndexViewModel`, `NoteFormViewModel`, `NoteListItemViewModel`, `NoteDeleteViewModel` e `CategoryOptionViewModel`) isolam a UI dos DTOs da Application.
+- O filtro usa formulário GET com checkboxes `categoriaIds` e semântica OU. Sem seleção, todas as notas ativas são exibidas; "Limpar filtro" leva a `/Notes`.
+- A listagem usa cards responsivos com título (ou "(Sem título)"), badge de prioridade, categorias e data de criação em hora local.
+- Criação e edição redirecionam para a lista sem filtro após sucesso. Em erro de validação, o formulário é devolvido com os dados digitados e as categorias recarregadas.
+- A exclusão exige confirmação e usa POST com token antifalsificação; nota inexistente ou já excluída responde com não encontrado.
+- O link "Notas" entra na navegação principal nesta fase; o polimento de layout e navegação fica na Fase 5.
+
 ## 7. Riscos e pontos de atenção técnicos
 
 | Ponto | Risco | Recomendação |
@@ -293,6 +303,7 @@ erDiagram
 | Migration automática no startup | Falha de conexão impede a aplicação de subir em Development | Garantir SQL Server disponível e manter a migração explícita em produção. |
 | Campos da nota opcionais | Lista com itens sem identificação | Fallback "(Sem título)"; reavaliar a obrigatoriedade após uso real. |
 | Container Docker sem volume | Dados são perdidos se o container for recriado | O ambiente de desenvolvimento usa o container `notekeeper-sql` com o volume nomeado `notekeeper-sql-data`. |
+| Filtro não preservado após salvar ou excluir | O usuário precisa reaplicar a seleção | Comportamento aceito no MVP; avaliar `returnUrl` em ciclo futuro. |
 
 ## 8. Roadmap de implementação em fases
 
@@ -366,6 +377,8 @@ erDiagram
 
 ### 8.6 Fase 3 — Notas: núcleo e persistência
 
+**Status:** concluída em 14/12/2026.
+
 **Objetivo:** implementar as regras de notas, o relacionamento com categorias e a consulta de filtro.
 
 **Entregáveis:**
@@ -380,6 +393,8 @@ erDiagram
 
 ### 8.7 Fase 4 — Notas: interface e filtro
 
+**Status:** concluída em 14/12/2026.
+
 **Objetivo:** expor o fluxo de notas na interface MVC.
 
 **Entregáveis:**
@@ -389,7 +404,16 @@ erDiagram
 - Exibição de prioridade, categorias, data e estado vazio.
 - Confirmação de exclusão e mensagens de feedback.
 
+**Decisões de interface confirmadas:**
+- Filtro por checkboxes com envio GET, sem JavaScript; a seleção fica na URL.
+- Redirecionamento para a lista sem filtro após criar, editar ou excluir.
+- Listagem em cards responsivos, com badges de prioridade e categorias.
+- Link "Notas" na navegação principal já nesta fase; o polimento de layout fica na Fase 5.
+- Nenhuma alteração em `Application`, `Infrastructure`, schema, migrations, seed ou DI.
+
 **Critério de conclusão:** os cenários de notas do checklist manual passam, incluindo filtro OU, limpeza do filtro, edição de vínculos e exclusão lógica.
+
+**Validação manual realizada:** criação com e sem categorias, edição com preservação de vínculos e atualização de `AtualizadoEm`, exclusão lógica com retorno 404 para edição posterior, filtro por uma e duas categorias (OU), limpeza do filtro, estados vazios, fallback "(Sem título)", mensagens de validação, preservação dos dados digitados, recarga de categorias e rejeição de POST sem token antifalsificação. As páginas respondem como HTML server-rendered e não há endpoints JSON de API. A responsividade foi conferida pela grade e pelos utilitários Bootstrap (`col-12`, `col-md-6`, `col-xl-4`, `flex-wrap`).
 
 **Dependência:** Fase 3.
 
@@ -474,4 +498,4 @@ Como esta entrega não terá testes automatizados, executar antes de considerar 
 
 ## 11. Próximo passo
 
-Fases 0, 1 e 2 concluídas com build limpo, banco atualizado, schema verificado e fluxo de categorias validado. Próximo passo: Fase 3 — Notas: núcleo e persistência.
+Fases 0 a 4 concluídas com build limpo, banco atualizado, schema verificado, fluxo de categorias validado, núcleo/persistência de notas implementados e interface de notas validada manualmente. Próximo passo: Fase 5 — Seed, integração e polimento.
