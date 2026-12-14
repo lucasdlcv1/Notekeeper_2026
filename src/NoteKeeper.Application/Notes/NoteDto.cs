@@ -10,4 +10,5 @@ public sealed record NoteDto(
     NotePriority Prioridade,
     DateTime CriadoEm,
     DateTime AtualizadoEm,
-    IReadOnlyList<CategoryDto> Categorias);
+    IReadOnlyList<CategoryDto> Categorias,
+    IReadOnlyList<ChecklistItemDto> Checklist);

@@ -41,6 +41,11 @@ public sealed class NoteConfiguration : IEntityTypeConfiguration<Note>
 
         builder.HasQueryFilter(note => !note.IsDeleted);
 
+        builder.HasMany(note => note.Checklist)
+            .WithOne(item => item.Note)
+            .HasForeignKey(item => item.NoteId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         builder.HasMany(note => note.Categorias)
             .WithMany(category => category.Notas)
             .UsingEntity<NoteCategory>(

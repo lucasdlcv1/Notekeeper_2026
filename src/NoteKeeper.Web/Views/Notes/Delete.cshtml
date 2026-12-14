@@ -22,8 +22,14 @@
                 </div>
 
                 <form asp-action="Delete" asp-route-id="@Model.Id" method="post" class="d-flex gap-2">
-                    <button type="submit" class="btn btn-danger">Excluir</button>
-                    <a class="btn btn-outline-secondary" asp-action="Index">Cancelar</a>
+                    <button type="submit" class="btn btn-danger">
+                        <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-trash"></use></svg>
+                        Excluir
+                    </button>
+                    <a class="btn btn-outline-secondary" asp-action="Index">
+                        <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-arrow-left"></use></svg>
+                        Cancelar
+                    </a>
                 </form>
             </div>
         </div>

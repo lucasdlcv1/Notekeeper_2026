@@ -19,4 +19,12 @@ public static class NotePriorityExtensions
         NotePriority.Alta => "text-bg-danger",
         _ => "text-bg-secondary"
     };
+
+    public static string ToPostItCssClass(this NotePriority prioridade) => prioridade switch
+    {
+        NotePriority.Baixa => "postit-baixa",
+        NotePriority.Media => "postit-media",
+        NotePriority.Alta => "postit-alta",
+        _ => "postit-media"
+    };
 }

@@ -20,7 +20,9 @@ public sealed class NoteRepository : INoteRepository
     {
         IQueryable<Note> query = _dbContext.Notes
             .AsNoTracking()
-            .Include(note => note.Categorias);
+            .AsSplitQuery()
+            .Include(note => note.Categorias)
+            .Include(note => note.Checklist.OrderBy(item => item.Ordem));
 
         if (categoriaIds is not null && categoriaIds.Count > 0)
         {
@@ -41,7 +43,9 @@ public sealed class NoteRepository : INoteRepository
         CancellationToken cancellationToken = default)
     {
         return _dbContext.Notes
+            .AsSplitQuery()
             .Include(note => note.Categorias)
+            .Include(note => note.Checklist.OrderBy(item => item.Ordem))
             .SingleOrDefaultAsync(note => note.Id == id, cancellationToken);
     }
 

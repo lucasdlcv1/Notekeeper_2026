@@ -5,7 +5,7 @@
 
 <div class="mb-4">
     <h1 class="h3 mb-1">Editar nota</h1>
-    <p class="text-muted mb-0">Altere o conteúdo, a prioridade ou as categorias da nota.</p>
+    <p class="text-muted mb-0">Altere o conteúdo, a prioridade, as categorias ou o checklist da nota.</p>
 </div>
 
 <div class="row">
@@ -16,8 +16,14 @@
                 <partial name="_Form" model="Model" />
 
                 <div class="d-flex gap-2">
-                    <button type="submit" class="btn btn-primary">Salvar</button>
-                    <a class="btn btn-outline-secondary" asp-action="Index">Cancelar</a>
+                    <button type="submit" class="btn btn-primary">
+                        <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-check"></use></svg>
+                        Salvar
+                    </button>
+                    <a class="btn btn-outline-secondary" asp-action="Index">
+                        <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-arrow-left"></use></svg>
+                        Cancelar
+                    </a>
                 </div>
             </div>
         </form>

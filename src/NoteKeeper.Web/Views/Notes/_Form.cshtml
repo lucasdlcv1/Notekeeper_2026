@@ -32,7 +32,10 @@
     @if (Model.CategoriasDisponiveis.Count == 0)
     {
         <p class="text-muted small mb-2">Nenhuma categoria cadastrada. A nota pode ser salva sem categorias.</p>
-        <a class="btn btn-sm btn-outline-secondary" asp-controller="Categories" asp-action="Create">Nova categoria</a>
+        <a class="btn btn-sm btn-outline-secondary" asp-controller="Categories" asp-action="Create">
+            <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-plus"></use></svg>
+            Nova categoria
+        </a>
     }
     else
     {
@@ -53,3 +56,87 @@
         <p class="form-text mb-0">As categorias são opcionais.</p>
     }
 </div>
+
+<div class="mb-3">
+    <div class="form-check form-switch">
+        <input asp-for="UsarChecklist" class="form-check-input" role="switch" />
+        <label asp-for="UsarChecklist" class="form-check-label"></label>
+    </div>
+    <p class="form-text mt-1 mb-2">O checklist é opcional. Ative para adicionar itens e acompanhar o percentual de conclusão.</p>
+
+    <div id="checklist-removal-warning" class="alert alert-warning py-2 small d-none" role="alert">
+        Desativar o checklist remove todos os itens ao salvar.
+    </div>
+
+    <div id="checklist-editor" class="border rounded p-3 mt-2 @(Model.UsarChecklist ? "" : "d-none")">
+        <div id="checklist-rows">
+            @{
+                List<ChecklistItemFormViewModel> itens = Model.UsarChecklist && Model.Checklist.Count > 0
+                    ? Model.Checklist
+                    : new List<ChecklistItemFormViewModel> { new() };
+            }
+            @for (int i = 0; i < itens.Count; i++)
+            {
+                ChecklistItemFormViewModel item = itens[i];
+                <div class="checklist-row d-flex flex-wrap align-items-start gap-2 mb-2" data-checklist-row>
+                    <input type="hidden" name="Checklist[@i].Id" value="@item.Id" />
+                    <div class="form-check mt-1">
+                        <input type="checkbox"
+                               class="form-check-input"
+                               name="Checklist[@i].Concluido"
+                               value="true"
+                               checked="@item.Concluido"
+                               aria-label="Item concluído" />
+                        <input type="hidden" name="Checklist[@i].Concluido" value="false" />
+                    </div>
+                    <div class="flex-grow-1 checklist-campo">
+                        <input type="text"
+                               name="Checklist[@i].Texto"
+                               value="@item.Texto"
+                               class="form-control form-control-sm"
+                               maxlength="200"
+                               placeholder="Descreva o item"
+                               aria-label="Item do checklist" />
+                        @Html.ValidationMessage($"Checklist[{i}].Texto", null, new { @class = "text-danger small" })
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-danger checklist-remove">
+                        <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-trash"></use></svg>
+                        Remover
+                    </button>
+                </div>
+            }
+        </div>
+        @Html.ValidationMessage("Checklist", null, new { @class = "text-danger small d-block mb-2" })
+        <button type="button" id="add-checklist-item" class="btn btn-sm btn-outline-primary">
+            <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-plus"></use></svg>
+            Adicionar item
+        </button>
+        <p class="form-text mb-0 mt-2">Até 50 itens, com no máximo 200 caracteres cada.</p>
+    </div>
+</div>
+
+<template id="checklist-row-template">
+    <div class="checklist-row d-flex flex-wrap align-items-start gap-2 mb-2" data-checklist-row>
+        <input type="hidden" name="Checklist[__index__].Id" value="0" />
+        <div class="form-check mt-1">
+            <input type="checkbox"
+                   class="form-check-input"
+                   name="Checklist[__index__].Concluido"
+                   value="true"
+                   aria-label="Item concluído" />
+            <input type="hidden" name="Checklist[__index__].Concluido" value="false" />
+        </div>
+        <div class="flex-grow-1 checklist-campo">
+            <input type="text"
+                   name="Checklist[__index__].Texto"
+                   class="form-control form-control-sm"
+                   maxlength="200"
+                   placeholder="Descreva o item"
+                   aria-label="Item do checklist" />
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-danger checklist-remove">
+            <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-trash"></use></svg>
+            Remover
+        </button>
+    </div>
+</template>

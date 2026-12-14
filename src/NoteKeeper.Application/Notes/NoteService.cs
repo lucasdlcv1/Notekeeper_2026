@@ -59,7 +59,8 @@ public sealed class NoteService : INoteService
             Titulo = normalized.Titulo,
             Descricao = normalized.Descricao,
             Prioridade = normalized.Prioridade,
-            Categorias = categorias.ToList()
+            Categorias = categorias.ToList(),
+            Checklist = MapNewChecklist(normalized.Checklist)
         };
 
         await _noteRepository.AddAsync(note, cancellationToken);
@@ -87,6 +88,7 @@ public sealed class NoteService : INoteService
         note.Titulo = normalized.Titulo;
         note.Descricao = normalized.Descricao;
         note.Prioridade = normalized.Prioridade;
+        note.AtualizadoEm = DateTime.UtcNow;
 
         note.Categorias.Clear();
 
@@ -94,6 +96,8 @@ public sealed class NoteService : INoteService
         {
             note.Categorias.Add(categoria);
         }
+
+        SyncChecklist(note, normalized.Checklist);
 
         await _noteRepository.UpdateAsync(note, cancellationToken);
 
@@ -116,6 +120,37 @@ public sealed class NoteService : INoteService
         return true;
     }
 
+    public async Task<bool> SetChecklistItemCompletedAsync(
+        int noteId,
+        int itemId,
+        bool concluido,
+        CancellationToken cancellationToken = default)
+    {
+        Note? note = await _noteRepository.GetByIdAsync(noteId, cancellationToken);
+
+        if (note is null)
+        {
+            return false;
+        }
+
+        NoteChecklistItem? item = note.Checklist
+            .FirstOrDefault(checklistItem => checklistItem.Id == itemId);
+
+        if (item is null)
+        {
+            return false;
+        }
+
+        if (item.Concluido != concluido)
+        {
+            item.Concluido = concluido;
+            note.AtualizadoEm = DateTime.UtcNow;
+            await _noteRepository.UpdateAsync(note, cancellationToken);
+        }
+
+        return true;
+    }
+
     private async Task<NoteInput> ValidateAndNormalizeAsync(
         NoteInput input,
         CancellationToken cancellationToken)
@@ -125,7 +160,8 @@ public sealed class NoteService : INoteService
             Titulo = NormalizeText(input.Titulo),
             Descricao = NormalizeText(input.Descricao),
             Prioridade = input.Prioridade,
-            CategoriaIds = NormalizeCategoryIds(input.CategoriaIds)
+            CategoriaIds = NormalizeCategoryIds(input.CategoriaIds),
+            Checklist = NormalizeChecklist(input.Checklist)
         };
 
         var validationResult = await _validator.ValidateAsync(normalized, cancellationToken);
@@ -186,6 +222,86 @@ public sealed class NoteService : INoteService
         return categoriaIds.Distinct().ToArray();
     }
 
+    private static IReadOnlyList<ChecklistItemInput> NormalizeChecklist(
+        IReadOnlyList<ChecklistItemInput>? checklist)
+    {
+        if (checklist is null || checklist.Count == 0)
+        {
+            return Array.Empty<ChecklistItemInput>();
+        }
+
+        var normalized = new List<ChecklistItemInput>();
+
+        foreach (ChecklistItemInput? item in checklist)
+        {
+            if (item is null || string.IsNullOrWhiteSpace(item.Texto))
+            {
+                continue;
+            }
+
+            normalized.Add(new ChecklistItemInput
+            {
+                Id = item.Id,
+                Texto = item.Texto.Trim(),
+                Concluido = item.Concluido
+            });
+        }
+
+        return normalized;
+    }
+
+    private static List<NoteChecklistItem> MapNewChecklist(
+        IReadOnlyList<ChecklistItemInput>? checklist) =>
+        (checklist ?? Array.Empty<ChecklistItemInput>())
+            .Select((item, index) => new NoteChecklistItem
+            {
+                Texto = item.Texto!,
+                Concluido = item.Concluido,
+                Ordem = index
+            })
+            .ToList();
+
+    private static void SyncChecklist(
+        Note note,
+        IReadOnlyList<ChecklistItemInput>? checklist)
+    {
+        IReadOnlyList<ChecklistItemInput> desired =
+            checklist ?? Array.Empty<ChecklistItemInput>();
+        Dictionary<int, NoteChecklistItem> existingById = note.Checklist
+            .ToDictionary(item => item.Id);
+        var keptIds = new HashSet<int>();
+
+        for (int index = 0; index < desired.Count; index++)
+        {
+            ChecklistItemInput inputItem = desired[index];
+
+            if (inputItem.Id > 0 &&
+                existingById.TryGetValue(inputItem.Id, out NoteChecklistItem? existing) &&
+                keptIds.Add(inputItem.Id))
+            {
+                existing.Texto = inputItem.Texto!;
+                existing.Concluido = inputItem.Concluido;
+                existing.Ordem = index;
+            }
+            else
+            {
+                note.Checklist.Add(new NoteChecklistItem
+                {
+                    Texto = inputItem.Texto!,
+                    Concluido = inputItem.Concluido,
+                    Ordem = index
+                });
+            }
+        }
+
+        foreach (NoteChecklistItem removed in note.Checklist
+                     .Where(item => item.Id != 0 && !keptIds.Contains(item.Id))
+                     .ToList())
+        {
+            note.Checklist.Remove(removed);
+        }
+    }
+
     private static NoteDto ToDto(Note note) =>
         new(
             note.Id,
@@ -201,5 +317,14 @@ public sealed class NoteService : INoteService
                     categoria.Titulo,
                     categoria.CriadoEm,
                     categoria.AtualizadoEm))
+                .ToList(),
+            note.Checklist
+                .OrderBy(item => item.Ordem)
+                .ThenBy(item => item.Id)
+                .Select(item => new ChecklistItemDto(
+                    item.Id,
+                    item.Texto,
+                    item.Concluido,
+                    item.Ordem))
                 .ToList());
 }

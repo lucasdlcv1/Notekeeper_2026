@@ -37,12 +37,19 @@ public sealed class NotesController : Controller
                 .Select(note => new NoteListItemViewModel(
                     note.Id,
                     note.Titulo,
+                    note.Descricao,
                     note.Prioridade,
                     note.CriadoEm,
                     note.Categorias
                         .Select(category => new CategoryOptionViewModel(
                             category.Id,
                             category.Titulo))
+                        .ToList(),
+                    note.Checklist
+                        .Select(item => new ChecklistItemViewModel(
+                            item.Id,
+                            item.Texto,
+                            item.Concluido))
                         .ToList()))
                 .ToList(),
             Categorias = categories
@@ -74,6 +81,7 @@ public sealed class NotesController : Controller
     {
         if (!ModelState.IsValid)
         {
+            PrepareFormModel(model);
             model.CategoriasDisponiveis = await GetCategoryOptionsAsync(cancellationToken);
 
             return View(model);
@@ -90,6 +98,7 @@ public sealed class NotesController : Controller
         catch (AppValidationException exception)
         {
             exception.AddToModelState(ModelState);
+            PrepareFormModel(model);
             model.CategoriasDisponiveis = await GetCategoryOptionsAsync(cancellationToken);
 
             return View(model);
@@ -112,6 +121,16 @@ public sealed class NotesController : Controller
             Descricao = note.Descricao,
             Prioridade = note.Prioridade,
             CategoriaIds = note.Categorias.Select(category => category.Id).ToList(),
+            UsarChecklist = note.Checklist.Count > 0,
+            Checklist = note.Checklist
+                .OrderBy(item => item.Ordem)
+                .Select(item => new ChecklistItemFormViewModel
+                {
+                    Id = item.Id,
+                    Texto = item.Texto,
+                    Concluido = item.Concluido
+                })
+                .ToList(),
             CategoriasDisponiveis = await GetCategoryOptionsAsync(cancellationToken)
         };
 
@@ -132,6 +151,7 @@ public sealed class NotesController : Controller
 
         if (!ModelState.IsValid)
         {
+            PrepareFormModel(model);
             model.CategoriasDisponiveis = await GetCategoryOptionsAsync(cancellationToken);
 
             return View(model);
@@ -156,10 +176,37 @@ public sealed class NotesController : Controller
         catch (AppValidationException exception)
         {
             exception.AddToModelState(ModelState);
+            PrepareFormModel(model);
             model.CategoriasDisponiveis = await GetCategoryOptionsAsync(cancellationToken);
 
             return View(model);
         }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ToggleChecklistItem(
+        int noteId,
+        int itemId,
+        bool concluido,
+        int[]? categoriaIds,
+        CancellationToken cancellationToken)
+    {
+        bool updated = await _noteService.SetChecklistItemCompletedAsync(
+            noteId,
+            itemId,
+            concluido,
+            cancellationToken);
+
+        if (!updated)
+        {
+            return NotFound();
+        }
+
+        int[] selectedCategoryIds = categoriaIds?.Distinct().ToArray()
+            ?? Array.Empty<int>();
+
+        return RedirectToAction(nameof(Index), new { categoriaIds = selectedCategoryIds });
     }
 
     public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
@@ -204,12 +251,32 @@ public sealed class NotesController : Controller
             .ToList();
     }
 
+    private static void PrepareFormModel(NoteFormViewModel model)
+    {
+        model.Checklist ??= new List<ChecklistItemFormViewModel>();
+
+        if (!model.UsarChecklist)
+        {
+            model.Checklist.Clear();
+        }
+    }
+
     private static NoteInput ToInput(NoteFormViewModel model) =>
         new()
         {
             Titulo = model.Titulo,
             Descricao = model.Descricao,
             Prioridade = model.Prioridade,
-            CategoriaIds = model.CategoriaIds.Distinct().ToList()
+            CategoriaIds = model.CategoriaIds.Distinct().ToList(),
+            Checklist = model.UsarChecklist
+                ? model.Checklist
+                    .Select(item => new ChecklistItemInput
+                    {
+                        Id = item.Id,
+                        Texto = item.Texto,
+                        Concluido = item.Concluido
+                    })
+                    .ToList()
+                : Array.Empty<ChecklistItemInput>()
         };
 }

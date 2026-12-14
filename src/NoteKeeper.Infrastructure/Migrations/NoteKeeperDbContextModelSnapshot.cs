@@ -94,6 +94,39 @@ namespace NoteKeeper.Infrastructure.Migrations
                     b.ToTable("Notes", (string)null);
                 });
 
+            modelBuilder.Entity("NoteKeeper.Domain.Entities.NoteChecklistItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Concluido")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<int>("NoteId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Ordem")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Texto")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NoteId", "Ordem")
+                        .HasDatabaseName("IX_NoteChecklistItems_NoteId_Ordem");
+
+                    b.ToTable("NoteChecklistItems", (string)null);
+                });
+
             modelBuilder.Entity("NoteKeeper.Infrastructure.Persistence.Entities.NoteCategory", b =>
                 {
                     b.Property<int>("NoteId")
@@ -108,6 +141,17 @@ namespace NoteKeeper.Infrastructure.Migrations
                         .HasDatabaseName("IX_NoteCategories_CategoryId");
 
                     b.ToTable("NoteCategories", (string)null);
+                });
+
+            modelBuilder.Entity("NoteKeeper.Domain.Entities.NoteChecklistItem", b =>
+                {
+                    b.HasOne("NoteKeeper.Domain.Entities.Note", "Note")
+                        .WithMany("Checklist")
+                        .HasForeignKey("NoteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Note");
                 });
 
             modelBuilder.Entity("NoteKeeper.Infrastructure.Persistence.Entities.NoteCategory", b =>
@@ -127,6 +171,11 @@ namespace NoteKeeper.Infrastructure.Migrations
                     b.Navigation("Category");
 
                     b.Navigation("Note");
+                });
+
+            modelBuilder.Entity("NoteKeeper.Domain.Entities.Note", b =>
+                {
+                    b.Navigation("Checklist");
                 });
 #pragma warning restore 612, 618
         }

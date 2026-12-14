@@ -4,32 +4,71 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - NoteKeeper</title>
+    <script>
+        (function () {
+            var preference = "system";
+            try {
+                var saved = window.localStorage.getItem("notekeeper-theme");
+                if (saved === "light" || saved === "dark" || saved === "system") {
+                    preference = saved;
+                }
+            } catch (error) {
+                preference = "system";
+            }
+
+            var isDark = preference === "dark" ||
+                (preference === "system" &&
+                    window.matchMedia &&
+                    window.matchMedia("(prefers-color-scheme: dark)").matches);
+
+            document.documentElement.setAttribute("data-bs-theme", isDark ? "dark" : "light");
+            document.documentElement.setAttribute("data-theme-preference", preference);
+        })();
+    </script>
     <script type="importmap"></script>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/NoteKeeper.Web.styles.css" asp-append-version="true" />
 </head>
 <body>
+    <partial name="_IconSprite" />
     <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
+        <nav class="navbar navbar-expand-sm navbar-toggleable-sm border-bottom box-shadow mb-3">
             <div class="container-fluid">
-                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">NoteKeeper</a>
+                <a class="navbar-brand" asp-area="" asp-controller="Notes" asp-action="Index">
+                    <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-journal"></use></svg>
+                    NoteKeeper
+                </a>
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
+                        aria-expanded="false" aria-label="Abrir menu de navegação">
                     <span class="navbar-toggler-icon"></span>
                 </button>
                 <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
                     <ul class="navbar-nav flex-grow-1">
                         <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Index">Início</a>
+                            <a class="nav-link" asp-area="" asp-controller="Notes" asp-action="Index">
+                                <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-journal"></use></svg>
+                                Notas
+                            </a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Categories" asp-action="Index">Categorias</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Notes" asp-action="Index">Notas</a>
+                            <a class="nav-link" asp-area="" asp-controller="Categories" asp-action="Index">
+                                <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-tag"></use></svg>
+                                Categorias
+                            </a>
                         </li>
                     </ul>
+                    <div class="d-flex align-items-center mt-2 mt-sm-0">
+                        <button type="button"
+                                id="theme-toggle"
+                                class="btn btn-sm btn-icon btn-outline-secondary theme-toggle"
+                                aria-label="Tema atual: Sistema. Clique para alternar entre Sistema, Claro e Escuro."
+                                title="Tema atual: Sistema">
+                            <svg class="icon theme-icon" data-theme-icon="system" aria-hidden="true" focusable="false"><use href="#icon-display"></use></svg>
+                            <svg class="icon theme-icon" data-theme-icon="light" aria-hidden="true" focusable="false"><use href="#icon-sun"></use></svg>
+                            <svg class="icon theme-icon" data-theme-icon="dark" aria-hidden="true" focusable="false"><use href="#icon-moon"></use></svg>
+                        </button>
+                    </div>
                 </div>
             </div>
         </nav>

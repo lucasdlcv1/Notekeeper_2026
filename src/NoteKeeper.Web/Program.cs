@@ -1,5 +1,6 @@
 using NoteKeeper.Application;
 using NoteKeeper.Infrastructure;
+using NoteKeeper.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -9,6 +10,14 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
 var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    using IServiceScope scope = app.Services.CreateScope();
+    NoteKeeperDbContext dbContext =
+        scope.ServiceProvider.GetRequiredService<NoteKeeperDbContext>();
+    await DatabaseInitializer.InitializeDevelopmentAsync(dbContext);
+}
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
@@ -27,7 +36,7 @@ app.MapStaticAssets();
 
 app.MapControllerRoute(
     name: "default",
-    pattern: "{controller=Home}/{action=Index}/{id?}")
+    pattern: "{controller=Notes}/{action=Index}/{id?}")
     .WithStaticAssets();
 
 

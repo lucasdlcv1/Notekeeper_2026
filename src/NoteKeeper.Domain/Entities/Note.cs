@@ -19,4 +19,6 @@ public sealed class Note
     public bool IsDeleted { get; set; }
 
     public ICollection<Category> Categorias { get; set; } = new List<Category>();
+
+    public ICollection<NoteChecklistItem> Checklist { get; set; } = new List<NoteChecklistItem>();
 }

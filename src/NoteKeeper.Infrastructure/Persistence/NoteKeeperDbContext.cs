@@ -17,6 +17,8 @@ public sealed class NoteKeeperDbContext : DbContext
 
     public DbSet<NoteCategory> NoteCategories => Set<NoteCategory>();
 
+    public DbSet<NoteChecklistItem> NoteChecklistItems => Set<NoteChecklistItem>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(NoteKeeperDbContext).Assembly);

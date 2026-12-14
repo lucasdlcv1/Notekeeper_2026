@@ -17,5 +17,17 @@ public sealed class NoteInputValidator : AbstractValidator<NoteInput>
         RuleFor(input => input.Prioridade)
             .IsInEnum()
             .WithMessage("A prioridade da nota é inválida.");
+
+        RuleFor(input => input.Checklist)
+            .Must(checklist => checklist is null || checklist.Count <= 50)
+            .WithMessage("Uma nota pode ter no máximo 50 itens de checklist.");
+
+        RuleForEach(input => input.Checklist)
+            .ChildRules(item =>
+            {
+                item.RuleFor(checklistItem => checklistItem.Texto)
+                    .MaximumLength(200)
+                    .WithMessage("Cada item do checklist deve ter no máximo 200 caracteres.");
+            });
     }
 }

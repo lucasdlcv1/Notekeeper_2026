@@ -1,6 +1,6 @@
 # NoteKeeper — Documento Técnico
 
-**Status:** decisões consolidadas; Fases 0–4 concluídas; Fase 5 pendente
+**Status:** decisões consolidadas; Fases 0–5 concluídas; Fase 6 pendente
 **Última atualização:** 14/12/2026
 **Documento de produto:** [prd.md](./prd.md)
 
@@ -12,7 +12,7 @@ Este documento centraliza as decisões técnicas do NoteKeeper: stack, arquitetu
 
 NoteKeeper é uma aplicação web pessoal, de usuário único, para notas com título, descrição e prioridade, organizadas por categorias com relacionamento muitos-para-muitos. O MVP tem CRUD de notas e categorias e filtro de notas por uma ou mais categorias, com semântica **OU**.
 
-As Fases 0, 1, 2, 3 e 4 estão implementadas: solução, projetos, domínio, schema inicial, o fluxo de categorias ponta a ponta, o núcleo/persistência de notas e a interface de notas com filtro OU. O CRUD de notas está acessível pela navegação principal, com validação manual concluída. A próxima etapa é a Fase 5 (seed, integração e polimento). As decisões abaixo orientam as próximas fases e devem ser revisadas caso o produto mude.
+As Fases 0 a 5 estão implementadas: solução, projetos, domínio, schema inicial, fluxo de categorias, núcleo/persistência de notas, interface com filtro OU, seed idempotente, inicialização automática em Development, post-its com descrição, checklist opcional com percentual e tema automático/manual. A próxima etapa é a Fase 6 (homologação e aceite). As decisões abaixo orientam as próximas fases e devem ser revisadas caso o produto mude.
 
 ## 2. Restrições e premissas técnicas
 
@@ -56,7 +56,10 @@ As Fases 0, 1, 2, 3 e 4 estão implementadas: solução, projetos, domínio, sch
 | Escopo extra | Somente filtro por categoria | Sem busca, ordenação configurável ou paginação nesta entrega. |
 | Validação | FluentValidation na Application | Regras independentes da UI e reutilizáveis; a Web traduz falhas para o `ModelState`. |
 | Testes | Sem testes automatizados nesta entrega | Dívida técnica registrada; a entrega será validada pelo checklist manual. |
-| Seed | Categorias e notas de exemplo | Facilita demonstrar o filtro desde a primeira execução; idempotente e restrito a Development. |
+| Seed | Categorias e notas de exemplo | Facilita demonstrar o filtro desde a primeira execução; idempotente, sem checklists e restrito a Development. |
+| Checklist | Entidade filha `NoteChecklistItem` | Itens ordenados com estado de conclusão; opcional e definido pela existência de itens. |
+| Tema | Bootstrap `data-bs-theme` + `localStorage` | Segue o sistema por padrão e permite alternância manual persistente entre Sistema, Claro e Escuro. |
+| Post-its | Cores por prioridade | Verde-menta (Baixa), amarelo (Média) e coral (Alta), com descrição preservada. |
 | Auditoria | `CriadoEm`, `AtualizadoEm` e soft delete | Histórico básico e proteção contra exclusão acidental; sem tela de restauração no MVP. |
 | Obrigatoriedade | Nenhum campo da nota é obrigatório | Formulário aceita nota vazia; a prioridade assume Média. Categoria exige título. |
 | Identificadores | `int` com identity | Simples para aplicação local; chaves previsíveis e leves. |
@@ -89,10 +92,10 @@ flowchart TD
 
 | Camada | Responsabilidades |
 |--------|-------------------|
-| Domain | Entidades `Note` e `Category`, enum `NotePriority`, invariantes básicas. Sem EF Core, ASP.NET ou FluentValidation. |
+| Domain | Entidades `Note`, `Category` e `NoteChecklistItem`, enum `NotePriority`, invariantes básicas. Sem EF Core, ASP.NET ou FluentValidation. |
 | Application | Serviços de caso de uso (`NoteService`, `CategoryService`), DTOs, validadores FluentValidation, interfaces `INoteRepository` e `ICategoryRepository`. |
-| Infrastructure | `NoteKeeperDbContext`, configurações de entidade, entidade de vínculo `NoteCategory`, repositórios concretos, migrations e seeder. |
-| Web | Controllers, view models, views Razor, layout, CSS/JS, filtro de categorias, confirmações de exclusão e composição de dependências. |
+| Infrastructure | `NoteKeeperDbContext`, configurações de entidade, entidade de vínculo `NoteCategory`, repositórios concretos, migrations, seeder e inicializador de banco. |
+| Web | Controllers, view models, views Razor, layout, CSS/JS, filtro de categorias, post-its, checklist, tema, confirmações de exclusão e composição de dependências. |
 
 ### 4.3 Estrutura de pastas prevista
 
@@ -122,6 +125,7 @@ Notekeeper_2026/
 │  │  │  │  └─ NoteCategory.cs
 │  │  │  ├─ Configurations/
 │  │  │  └─ Seed/
+│  │  │     └─ NoteKeeperSeeder.cs
 │  │  ├─ Repositories/
 │  │  └─ Migrations/
 │  └─ NoteKeeper.Web/
@@ -169,6 +173,16 @@ Navegador → Controller (Web) → Service (Application) → Validator (FluentVa
 | `CriadoEm` | `datetime2` | UTC, automático. |
 | `AtualizadoEm` | `datetime2` | UTC, automático. |
 
+**NoteChecklistItem**
+
+| Campo | Tipo | Regras |
+|-------|------|--------|
+| `Id` | `int` (identity) | Chave primária. |
+| `NoteId` | `int` | FK para `Note`, `ON DELETE CASCADE`. |
+| `Texto` | `nvarchar(200)` | Obrigatório, aparado; itens em branco são descartados. |
+| `Concluido` | `bit` | `false` por padrão. |
+| `Ordem` | `int` | Ordem de exibição, atribuída pela posição no formulário. |
+
 **NoteCategory** (tabela de vínculo)
 
 | Campo | Tipo | Regras |
@@ -183,6 +197,7 @@ Navegador → Controller (Web) → Service (Application) → Validator (FluentVa
 erDiagram
     NOTE ||--o{ NOTE_CATEGORY : "possui"
     CATEGORY ||--o{ NOTE_CATEGORY : "classifica"
+    NOTE ||--o{ NOTE_CHECKLIST_ITEM : "contém"
 
     NOTE {
         int Id PK
@@ -201,6 +216,14 @@ erDiagram
         datetime AtualizadoEm
     }
 
+    NOTE_CHECKLIST_ITEM {
+        int Id PK
+        int NoteId FK
+        string Texto
+        bool Concluido
+        int Ordem
+    }
+
     NOTE_CATEGORY {
         int NoteId PK
         int CategoryId PK
@@ -212,13 +235,15 @@ erDiagram
 - `IX_Categories_Titulo` — único, aproveitando collation case-insensitive do SQL Server.
 - `IX_Notes_IsDeleted_CriadoEm` — apoia a listagem padrão (ativas, mais recentes primeiro).
 - `IX_NoteCategories_CategoryId` — apoia o filtro por categoria.
+- `IX_NoteChecklistItems_NoteId_Ordem` — apoia a leitura ordenada do checklist de cada nota.
 
 ### 5.4 Relacionamentos e cascata
 
 - `Note` e `Category` têm relacionamento muitos-para-muitos via `NoteCategories`.
+- `Note` e `NoteChecklistItem` têm relacionamento um-para-muitos via `NoteId`, com `ON DELETE CASCADE`.
 - A chave primária composta impede vínculos duplicados.
 - As duas FKs da tabela de vínculo usam `ON DELETE CASCADE`: excluir uma nota ou categoria remove apenas os vínculos correspondentes.
-- A exclusão de nota é lógica (`IsDeleted`); por isso não há cascata física em `Notes` no fluxo normal.
+- A exclusão de nota é lógica (`IsDeleted`); por isso não há cascata física em `Notes` no fluxo normal. Itens de checklist seguem a nota e não são carregados para notas excluídas por filtro global.
 - O filtro global de consulta esconde notas excluídas de listagens, filtros e edições.
 
 ## 6. Comportamentos técnicos
@@ -254,29 +279,31 @@ erDiagram
 
 - Validadores ficam na Application e são executados pelos serviços de caso de uso.
 - Regras previstas:
-  - Nota: título até 120 caracteres; descrição até 4.000; prioridade deve ser um valor válido do enum.
+  - Nota: título até 120 caracteres; descrição até 4.000; prioridade deve ser um valor válido do enum; checklist com até 50 itens, cada um até 200 caracteres.
   - Categoria: título obrigatório, até 60 caracteres, sem duplicidade case-insensitive.
 - Falhas geram `AppValidationException`; a Web adiciona as mensagens ao `ModelState` e devolve o formulário preservando os dados digitados.
 - O `asp-validation-summary` exibe erros que não correspondem a um campo específico, como categorias inexistentes.
 
 ### 6.6 Seed
 
-- Executado apenas em Development e somente quando o banco estiver vazio (idempotente).
+- Executado apenas em Development e somente quando não há notas nem categorias cadastradas (idempotente).
 - Categorias: Trabalho, Pessoal e Estudos.
-- Notas: cerca de seis exemplos cobrindo as três prioridades, notas sem categoria, com uma categoria e com múltiplas categorias — o suficiente para demonstrar o filtro OU.
-- O seed não cria notas excluídas.
+- Notas: seis exemplos com descrições, cobrindo as três prioridades, notas sem categoria, com uma categoria e com múltiplas categorias — o suficiente para demonstrar o filtro OU.
+- Nenhuma nota de exemplo possui checklist.
+- O seed não cria notas excluídas nem altera dados de um banco já populado.
 
 ### 6.7 Datas e ordenação
 
 - Persistência em UTC; conversão para o fuso local apenas na exibição.
-- `AtualizadoEm` é renovado em edições e na exclusão lógica.
+- `AtualizadoEm` é renovado em edições, na exclusão lógica e em toggles de checklist.
 - A lista de notas é ordenada por `CriadoEm` decrescente.
 
 ### 6.8 Migrations e inicialização
 
-- A migration inicial cria `Notes`, `Categories`, `NoteCategories`, índices e FKs.
+- A migration `InitialCreate` cria `Notes`, `Categories`, `NoteCategories`, índices e FKs.
+- A migration `AddNoteChecklistItems` cria `NoteChecklistItems` com FK em cascata e índice `(NoteId, Ordem)`, sem alterar colunas existentes de `Notes`.
 - O `appsettings.json` do projeto Web traz a string padrão de LocalDB (sem segredo); na máquina de desenvolvimento, a string real do SQL Server 2022 em Docker é fornecida por user secrets (`ConnectionStrings:DefaultConnection`).
-- Em Development, a aplicação aplica migrations e executa o seed na inicialização.
+- Em Development, a aplicação aplica migrations pendentes e executa o seed na inicialização (`DatabaseInitializer`), antes de disponibilizar o pipeline.
 - Em produção, migrations devem ser aplicadas explicitamente no deploy; o seed não roda.
 
 ### 6.9 Interface de notas (Fase 4)
@@ -288,6 +315,20 @@ erDiagram
 - Criação e edição redirecionam para a lista sem filtro após sucesso. Em erro de validação, o formulário é devolvido com os dados digitados e as categorias recarregadas.
 - A exclusão exige confirmação e usa POST com token antifalsificação; nota inexistente ou já excluída responde com não encontrado.
 - O link "Notas" entra na navegação principal nesta fase; o polimento de layout e navegação fica na Fase 5.
+
+### 6.10 Experiência de notas, checklist e tema (Fase 5)
+
+- A rota padrão é `{controller=Notes}/{action=Index}/{id?}`; a marca e o primeiro item da navegação apontam para Notas. `Home/Index` redireciona para `/Notes` e `Home/Error` permanece.
+- A listagem renderiza post-its responsivos com título (ou "(Sem título)"), descrição com quebras de linha preservadas e sem truncamento, prioridade, categorias, data local e ações com ícones.
+- Cores dos post-its por prioridade: Baixa = verde-menta, Média = amarelo, Alta = coral; variáveis CSS próprias garantem contraste nos temas claro e escuro.
+- Os ícones das ações vêm de um sprite SVG local (`_IconSprite.cshtml`) referenciado por `<use>`, com `currentColor` e rótulos acessíveis. Editar, excluir e alternar tema são botões somente de ícone com `aria-label` e `title`; no desktop com mouse, editar/excluir têm opacidade zero até hover ou `focus-within` do post-it/linha, sem deslocar o layout. A regra só vale para `min-width: 768px` com `hover: hover` e `pointer: fine`, então telas pequenas e dispositivos sem hover mantêm as ações sempre visíveis.
+- O filtro de categorias é um painel compacto com formulário GET e checkboxes `categoriaIds` (semântica OU). As opções são chips: ao marcar, o chip muda de cor, exibe marca de seleção e é fixado antes das demais. A busca em `site.js` filtra apenas categorias não selecionadas, ignorando caixa e acentos, e mostra aviso quando não há correspondência; categorias selecionadas permanecem visíveis e a seleção continua na URL.
+- O checklist é opcional e modelado por `NoteChecklistItem`; a existência de itens define se a nota possui checklist. `UsarChecklist` é apenas um controle de UI.
+- No formulário, ativar o checklist exibe o editor com inclusão, remoção, edição de itens e estado de conclusão; desativar avisa que os itens serão removidos ao salvar. O JavaScript de `site.js` reindexa as linhas; itens existentes continuam editáveis sem JavaScript.
+- Na edição, os itens são sincronizados por `Id`: itens existentes são atualizados, linhas novas (`Id = 0`) são criadas e itens ausentes são removidos. Itens em branco são descartados e a ordem segue a posição no formulário.
+- O percentual é calculado no servidor com arredondamento (`Round(100 × concluídos / total)`); sem itens, o post-it não exibe percentual nem barra.
+- Cada item do post-it é um formulário POST com token antifalsificação que alterna `Concluido`, renova `AtualizadoEm` e preserva os `categoriaIds` do filtro no redirecionamento. Nota ou item inexistente excluído responde `404`.
+- O tema usa `data-bs-theme` do Bootstrap 5.3.3 aplicado por script inline no `<head>` antes do CSS, evitando flash. O padrão é Sistema; o botão da navbar alterna `Sistema → Claro → Escuro` com persistência em `localStorage`. Mudanças de `prefers-color-scheme` são acompanhadas em tempo real no modo Sistema; sem armazenamento disponível, o fallback é o tema do sistema. O atributo `data-theme-preference` no `<html>` controla por CSS qual dos ícones do botão (Sistema, Claro ou Escuro) é exibido, sem piscar vários ícones no carregamento.
 
 ## 7. Riscos e pontos de atenção técnicos
 
@@ -303,7 +344,13 @@ erDiagram
 | Migration automática no startup | Falha de conexão impede a aplicação de subir em Development | Garantir SQL Server disponível e manter a migração explícita em produção. |
 | Campos da nota opcionais | Lista com itens sem identificação | Fallback "(Sem título)"; reavaliar a obrigatoriedade após uso real. |
 | Container Docker sem volume | Dados são perdidos se o container for recriado | O ambiente de desenvolvimento usa o container `notekeeper-sql` com o volume nomeado `notekeeper-sql-data`. |
-| Filtro não preservado após salvar ou excluir | O usuário precisa reaplicar a seleção | Comportamento aceito no MVP; avaliar `returnUrl` em ciclo futuro. |
+| Filtro não preservado após salvar ou excluir | O usuário precisa reaplicar a seleção | Comportamento aceito no MVP; o toggle de checklist preserva o filtro atual. |
+| Desativar checklist remove itens | Perda de itens sem confirmação | Aviso visível no formulário ao desativar; o usuário decide antes de salvar. |
+| Toggle de checklist com recarga | Página recarrega ao marcar/desmarcar item | Aceito no MVP para manter HTML server-rendered e fonte da verdade no servidor; filtro preservado. |
+| Linhas dinâmicas de checklist | Nomes de campos desatualizados após remover/adicionar | Reindexação em `site.js`; validar adicionar, remover e erro de validação. |
+| Flash de tema no carregamento | Interface pisca no tema oposto | Script inline no `<head>` antes do CSS. |
+| `localStorage` indisponível | Preferência manual não persiste | Fallback para o tema do sistema. |
+| Contraste no tema escuro | Cores fixas deixam componentes ilegíveis | Usar variáveis do Bootstrap e variáveis próprias dos post-its; validar visualmente nos dois temas. |
 
 ## 8. Roadmap de implementação em fases
 
@@ -419,13 +466,25 @@ erDiagram
 
 ### 8.8 Fase 5 — Seed, integração e polimento
 
+**Status:** concluída em 14/12/2026.
+
 **Objetivo:** integrar os fluxos, preparar a demonstração e ajustar a experiência.
 
 **Entregáveis:**
-- Seeder idempotente com categorias e notas de exemplo, restrito a Development.
+- Seeder idempotente com categorias e notas simples de exemplo, sem checklists, restrito a Development.
 - Aplicação de migrations e seed na inicialização em Development.
-- Navegação entre notas e categorias, layout, estados vazios e responsividade.
+- Abertura direta na seção de notas, navegação entre notas e categorias, layout, estados vazios e responsividade.
+- Post-its com descrição e cores por prioridade.
+- Checklist opcional com percentual, toggle no post-it e editor no formulário.
+- Tema automático pelo sistema e alternância manual persistente.
 - Revisão de textos e mensagens em PT-BR.
+
+**Decisões de experiência confirmadas:**
+- Checklist opcional ativado pelo usuário; notas simples continuam possíveis sem checklist.
+- Toggle no post-it e edição no formulário (adicionar, remover, editar e marcar itens).
+- Tema automático com botão manual em três estados (`Sistema → Claro → Escuro`).
+- Seed sem checklists; categorias e notas simples para demonstrar filtro e post-its.
+- Sem API, SPA, frontend separado ou testes automatizados nesta fase.
 
 **Critério de conclusão:** a aplicação sobe em banco vazio com dados de exemplo; reiniciar não duplica o seed; a jornada completa funciona.
 
@@ -473,6 +532,10 @@ erDiagram
 - [ ] Unicidade de categoria garantida na Application e no banco.
 - [ ] Validações retornam mensagens no formulário sem perder os dados digitados.
 - [ ] Seed idempotente e restrito a Development.
+- [ ] Migration de checklist cria tabela, FK em cascata e índice sem alterar `Notes`.
+- [ ] Checklist opcional com percentual e toggle em POST antifalsificado.
+- [ ] Post-its com descrição e cores por prioridade legíveis nos dois temas.
+- [ ] Tema automático pelo sistema com alternância manual persistente.
 - [ ] Connection string local sem segredos versionados.
 - [ ] Checklist manual concluído.
 
@@ -495,7 +558,18 @@ Como esta entrega não terá testes automatizados, executar antes de considerar 
 13. Acessar a edição de uma nota excluída pela URL e confirmar que o registro não é encontrado.
 14. Confirmar que as respostas são páginas HTML server-rendered e que não há endpoints JSON de API.
 15. Navegar pelas telas de notas e categorias em uma janela pequena.
+16. Acessar `/` e a marca NoteKeeper e confirmar que a seção de notas abre diretamente; conferir a navegação com Notas e Categorias e a ausência de Início.
+17. Confirmar que cada nota aparece como post-it com descrição (preservando quebras de linha, sem truncar) e cor por prioridade: verde-menta (Baixa), amarelo (Média) e coral (Alta).
+18. Criar nota sem checklist e confirmar que não exibe percentual nem barra de progresso.
+19. Criar nota com checklist, adicionar/remover/editar itens e confirmar que a ordem é preservada e o percentual corresponde aos itens marcados.
+20. Marcar e desmarcar itens diretamente no post-it, com filtro de categorias aplicado, e confirmar que o estado, o percentual, `AtualizadoEm` e o filtro são preservados.
+21. Desativar o checklist de uma nota com itens, confirmar o aviso de remoção e que salvar remove os itens.
+22. Enviar item com mais de 200 caracteres e mais de 50 itens e confirmar mensagem de validação sem perda dos dados digitados.
+23. Confirmar que a requisição de toggle sem token antifalsificação é rejeitada e que toggle em nota excluída responde `404`.
+24. Confirmar que o tema segue o sistema por padrão, que o botão alterna `Sistema → Claro → Escuro` e mantém a escolha após recarregar/navegar, e que a interface acompanha mudanças de `prefers-color-scheme` no modo Sistema.
+25. Revisar contraste e legibilidade de notas, post-its, categorias, formulários, alertas e estados vazios nos temas claro e escuro.
+26. Em banco vazio e Development, confirmar que a aplicação aplica migrations e cria as categorias e notas de exemplo sem checklists; reiniciar e confirmar que não há duplicatas. Confirmar que, com banco já populado, o seed não altera dados e que fora de Development não roda.
 
 ## 11. Próximo passo
 
-Fases 0 a 4 concluídas com build limpo, banco atualizado, schema verificado, fluxo de categorias validado, núcleo/persistência de notas implementados e interface de notas validada manualmente. Próximo passo: Fase 5 — Seed, integração e polimento.
+Fases 0 a 5 concluídas com build limpo, migration de checklist aplicada, seed idempotente, startup automático em Development, post-its, checklist opcional, tema automático/manual e documentação atualizada. Próximo passo: Fase 6 — Homologação e aceite.

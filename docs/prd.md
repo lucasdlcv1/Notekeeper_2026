@@ -1,9 +1,9 @@
 # NoteKeeper — Planejamento de Produto
 
-**Status:** MVP definido — Fases 0–4 concluídas; Fase 5 pendente
+**Status:** MVP definido — Fases 0–5 concluídas; Fase 6 (homologação) pendente
 **Última atualização:** 14/12/2026
 **Documento técnico:** [tdd.md](./tdd.md) — decisões de arquitetura, modelo de dados, comportamentos, critérios técnicos e roadmap de implementação.
-**Fase 4:** interface de notas, filtro OU e confirmação de exclusão implementados e validados manualmente.
+**Fase 5:** seed idempotente, inicialização automática em Development, abertura direta em notas, post-its com descrição, checklist opcional com percentual e tema automático/manual implementados e validados manualmente.
 
 ---
 
@@ -42,6 +42,7 @@ Proposta do MVP: CRUD de notas e categorias, relacionamento muitos-para-muitos e
 - Compartilhamento de notas entre pessoas.
 - Busca textual, ordenação configurável e paginação.
 - Anexos, rich text, lembretes, notificações e etiquetas além das categorias.
+- Reordenação por arrastar e soltar de post-its ou de itens de checklist.
 - API pública ou endpoints REST para consumo externo.
 - SPA, projeto de frontend separado, aplicativo mobile e integração com calendário.
 - Tela de lixeira/restauração de notas excluídas (não há restauração pela interface no MVP).
@@ -55,17 +56,23 @@ Proposta do MVP: CRUD de notas e categorias, relacionamento muitos-para-muitos e
 - Associação de **zero ou várias** categorias por nota.
 - Filtro da lista de notas por uma ou várias categorias, com semântica **OU**.
 - Prioridade em três níveis: Baixa, Média e Alta.
+- Abertura padrão diretamente na seção de notas.
+- Notas exibidas como post-its responsivos com descrição visível e cor por prioridade.
+- Checklist opcional por nota, com itens ordenados, conclusão e percentual.
+- Tema claro/escuro automático conforme o sistema, com alternância manual em três estados.
 - Dados de exemplo na primeira execução para demonstrar o filtro.
 - Interface em português do Brasil, responsiva e navegável em telas pequenas.
 
 ### 4.2 Jornada principal
 
-1. O usuário abre a lista de notas e vê as mais recentes, com prioridade e categorias.
+1. O usuário abre o NoteKeeper e cai diretamente na lista de notas, exibidas como post-its com prioridade, descrição, categorias e data.
 2. Marca uma ou mais categorias no filtro e a lista passa a mostrar notas que tenham **qualquer** uma delas.
-3. Cria uma nota informando título, descrição, prioridade e categorias (opcionais).
-4. Edita a nota para ajustar conteúdo ou categorias.
-5. Exclui uma nota após confirmação; ela deixa de aparecer na lista.
-6. Gerencia categorias: cria, renomeia e exclui — ao excluir, as notas continuam existindo sem aquela categoria.
+3. Cria uma nota informando título, descrição, prioridade e categorias (opcionais), ativando ou não um checklist.
+4. Em uma nota com checklist, marca e desmarca itens diretamente no post-it e acompanha o percentual de conclusão.
+5. Edita a nota para ajustar conteúdo, categorias ou itens do checklist.
+6. Exclui uma nota após confirmação; ela deixa de aparecer na lista.
+7. Gerencia categorias: cria, renomeia e exclui — ao excluir, as notas continuam existindo sem aquela categoria.
+8. Altera o tema manualmente entre Sistema, Claro e Escuro, ou mantém o acompanhamento automático do sistema.
 
 ## 5. Requisitos funcionais
 
@@ -74,14 +81,21 @@ Proposta do MVP: CRUD de notas e categorias, relacionamento muitos-para-muitos e
 | RF01 | Criar nota | O formulário aceita título, descrição, prioridade e zero ou mais categorias; ao salvar, a nota aparece na listagem. |
 | RF02 | Editar nota | O formulário carrega os valores atuais, incluindo as categorias marcadas; ao salvar, a listagem reflete a alteração e a data de atualização é renovada. |
 | RF03 | Excluir nota | A exclusão pede confirmação e a nota deixa de aparecer na listagem e em qualquer filtro; não há restauração pela interface no MVP. |
-| RF04 | Listar notas | A lista mostra identificação da nota, prioridade, categorias e data de criação; notas excluídas ficam ocultas. |
+| RF04 | Listar notas | A lista mostra post-its com título, descrição, prioridade, categorias e data de criação; notas excluídas ficam ocultas. |
 | RF05 | Gerenciar vínculos | Uma nota pode ter nenhuma, uma ou várias categorias; ao editar, o conjunto salvo é exatamente o marcado. |
 | RF06 | Criar categoria | Título é obrigatório, normalizado (trim) e único sem diferenciar maiúsculas de minúsculas. |
 | RF07 | Editar categoria | Permite renomear mantendo a regra de unicidade; as notas vinculadas continuam associadas. |
 | RF08 | Excluir categoria | Pede confirmação, remove os vínculos e preserva todas as notas; a categoria deixa de aparecer no filtro. |
 | RF09 | Filtrar notas | Ao marcar N categorias, a lista mostra notas que tenham **pelo menos uma** delas; sem seleção, mostra todas. |
 | RF10 | Limpar filtro | Um comando limpa a seleção e restaura a lista completa. |
-| RF11 | Dados de exemplo | Em banco vazio, a aplicação cria categorias e notas de exemplo para demonstrar o filtro. |
+| RF11 | Dados de exemplo | Em banco vazio e em Development, a aplicação cria categorias e notas simples de exemplo, sem checklists. |
+| RF12 | Checklist opcional | O formulário permite ativar um checklist, adicionar, editar e remover itens; a nota continua válida sem checklist. |
+| RF13 | Progresso do checklist | O post-it exibe os itens com checkbox, a contagem de concluídos e o percentual de conclusão, sem barra quando não há checklist. |
+| RF14 | Toggle no post-it | Marcar ou desmarcar um item no post-it grava o novo estado, renova a atualização da nota e preserva o filtro atual. |
+| RF15 | Abertura em notas | A URL raiz e a marca abrem a seção de notas; a navegação principal mostra Notas e Categorias. |
+| RF16 | Tema automático e manual | A interface segue o tema do sistema e oferece um botão que alterna Sistema, Claro e Escuro com persistência no navegador. |
+| RF17 | Busca no filtro de categorias | O filtro é compacto, permite buscar categorias por título sem diferenciar caixa ou acentos e mantém as categorias selecionadas fixas e destacadas no início, sem ocultá-las durante a busca. |
+| RF18 | Ações com ícones | Botões e ações principais exibem ícones; editar, excluir e tema usam somente ícone com nome acessível, e editar/excluir aparecem ao hover ou foco no desktop, permanecendo visíveis em telas pequenas e dispositivos sem hover. |
 
 ## 6. Regras de negócio
 
@@ -98,6 +112,14 @@ Proposta do MVP: CRUD de notas e categorias, relacionamento muitos-para-muitos e
 | RN09 | A ordem padrão da lista é a data de criação decrescente (mais recentes primeiro). |
 | RN10 | No filtro com múltiplas categorias, vale a semântica **OU**: a nota aparece se tiver ao menos uma categoria selecionada. |
 | RN11 | Nota sem título é exibida como "(Sem título)" na interface, para não gerar linhas em branco na lista. |
+| RN12 | O checklist é opcional: a nota tem checklist quando possui pelo menos um item; desativá-lo e salvar remove todos os itens. |
+| RN13 | Uma nota pode ter até 50 itens de checklist, cada um com até 200 caracteres; itens em branco são descartados e a ordem é a informada. |
+| RN14 | O percentual de conclusão é arredondado a partir de `100 × concluídos / total`; sem itens, não há percentual nem barra de progresso. |
+| RN15 | O post-it usa verde-menta para prioridade Baixa, amarelo para Média e coral para Alta, com descrição sem truncamento e quebras de linha preservadas. |
+| RN16 | O tema padrão é Sistema; a preferência manual (Sistema, Claro ou Escuro) fica no navegador e volta ao tema do sistema se o armazenamento não estiver disponível. |
+| RN17 | Em Development, migrations e seed rodam na inicialização; o seed só popula quando notas e categorias estão vazias e nunca roda fora de Development. |
+| RN18 | No filtro de categorias, a busca filtra apenas categorias não selecionadas; categorias selecionadas permanecem fixas no início e continuam enviando `categoriaIds` pela URL ao aplicar o filtro. |
+| RN19 | Editar, excluir e alternar tema são ações somente de ícone, com nome acessível. No desktop com mouse, editar/excluir ficam ocultos até hover ou foco; em telas pequenas ou dispositivos sem hover, permanecem visíveis. |
 
 ## 7. Riscos e pontos em aberto
 
@@ -117,12 +139,17 @@ Proposta do MVP: CRUD de notas e categorias, relacionamento muitos-para-muitos e
 - [ ] Categoria duplicada (mesmo ignorando caixa) é rejeitada com mensagem clara.
 - [ ] Excluir categoria remove o vínculo e preserva as notas.
 - [ ] Filtro com várias categorias usa semântica OU.
+- [ ] Filtro de categorias permite busca local, destaca e fixa as selecionadas e preserva a seleção ao aplicar.
 - [ ] Limpar o filtro restaura a lista completa.
 - [ ] Notas excluídas não aparecem na listagem, no filtro ou na edição.
 - [ ] Prioridade inválida é rejeitada; prioridade omitida assume Média.
 - [ ] Validações exibem mensagens no formulário sem perder os dados digitados.
-- [ ] Dados de exemplo são criados em banco vazio.
-- [ ] Interface em PT-BR e navegável em telas pequenas.
+- [ ] Dados de exemplo são criados em banco vazio, sem checklists, e reiniciar não duplica registros.
+- [ ] A aplicação abre diretamente na seção de notas com post-its exibindo descrição e cor por prioridade.
+- [ ] Checklist opcional funciona com percentual, toggle no post-it e edição no formulário.
+- [ ] Tema automático segue o sistema e o botão manual alterna Sistema, Claro e Escuro com persistência.
+- [ ] Ações principais da interface exibem ícones, editar/excluir aparecem ao hover no desktop e permanecem visíveis no mobile, e o filtro destacado continua legível nos dois temas.
+- [ ] Interface em PT-BR e navegável em telas pequenas nos dois temas.
 
 ## 9. Evolução do produto
 

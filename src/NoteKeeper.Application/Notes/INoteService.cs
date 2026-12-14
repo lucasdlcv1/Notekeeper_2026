@@ -13,4 +13,10 @@ public interface INoteService
     Task<bool> UpdateAsync(int id, NoteInput input, CancellationToken cancellationToken = default);
 
     Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default);
+
+    Task<bool> SetChecklistItemCompletedAsync(
+        int noteId,
+        int itemId,
+        bool concluido,
+        CancellationToken cancellationToken = default);
 }

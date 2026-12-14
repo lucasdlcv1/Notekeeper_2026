@@ -22,6 +22,11 @@ public sealed class NoteFormViewModel
     [Display(Name = "Categorias")]
     public List<int> CategoriaIds { get; set; } = new();
 
+    [Display(Name = "Usar checklist")]
+    public bool UsarChecklist { get; set; }
+
+    public List<ChecklistItemFormViewModel> Checklist { get; set; } = new();
+
     public IReadOnlyList<CategoryOptionViewModel> CategoriasDisponiveis { get; set; } =
         Array.Empty<CategoryOptionViewModel>();
 }
