@@ -8,6 +8,10 @@ public interface ICategoryRepository
 
     Task<Category?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<Category>> GetByIdsAsync(
+        IReadOnlyCollection<int> ids,
+        CancellationToken cancellationToken = default);
+
     Task<bool> TituloExistsAsync(
         string titulo,
         int? ignoreId = null,

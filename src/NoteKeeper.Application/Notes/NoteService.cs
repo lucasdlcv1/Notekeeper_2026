@@ -1,0 +1,205 @@
+using FluentValidation;
+using NoteKeeper.Application.Abstractions;
+using NoteKeeper.Application.Categories;
+using NoteKeeper.Application.Exceptions;
+using NoteKeeper.Domain.Entities;
+
+namespace NoteKeeper.Application.Notes;
+
+public sealed class NoteService : INoteService
+{
+    private const string MissingCategoriesMessage =
+        "Uma ou mais categorias selecionadas não existem.";
+
+    private readonly INoteRepository _noteRepository;
+    private readonly ICategoryRepository _categoryRepository;
+    private readonly IValidator<NoteInput> _validator;
+
+    public NoteService(
+        INoteRepository noteRepository,
+        ICategoryRepository categoryRepository,
+        IValidator<NoteInput> validator)
+    {
+        _noteRepository = noteRepository;
+        _categoryRepository = categoryRepository;
+        _validator = validator;
+    }
+
+    public async Task<IReadOnlyList<NoteDto>> GetAllAsync(
+        IReadOnlyCollection<int>? categoriaIds = null,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<Note> notes = await _noteRepository.GetAllAsync(
+            NormalizeCategoryIds(categoriaIds),
+            cancellationToken);
+
+        return notes.Select(ToDto).ToList();
+    }
+
+    public async Task<NoteDto?> GetByIdAsync(
+        int id,
+        CancellationToken cancellationToken = default)
+    {
+        Note? note = await _noteRepository.GetByIdAsync(id, cancellationToken);
+
+        return note is null ? null : ToDto(note);
+    }
+
+    public async Task<int> CreateAsync(
+        NoteInput input,
+        CancellationToken cancellationToken = default)
+    {
+        NoteInput normalized = await ValidateAndNormalizeAsync(input, cancellationToken);
+        IReadOnlyList<Category> categorias = await GetCategoriesAsync(
+            normalized.CategoriaIds ?? Array.Empty<int>(),
+            cancellationToken);
+
+        var note = new Note
+        {
+            Titulo = normalized.Titulo,
+            Descricao = normalized.Descricao,
+            Prioridade = normalized.Prioridade,
+            Categorias = categorias.ToList()
+        };
+
+        await _noteRepository.AddAsync(note, cancellationToken);
+
+        return note.Id;
+    }
+
+    public async Task<bool> UpdateAsync(
+        int id,
+        NoteInput input,
+        CancellationToken cancellationToken = default)
+    {
+        Note? note = await _noteRepository.GetByIdAsync(id, cancellationToken);
+
+        if (note is null)
+        {
+            return false;
+        }
+
+        NoteInput normalized = await ValidateAndNormalizeAsync(input, cancellationToken);
+        IReadOnlyList<Category> categorias = await GetCategoriesAsync(
+            normalized.CategoriaIds ?? Array.Empty<int>(),
+            cancellationToken);
+
+        note.Titulo = normalized.Titulo;
+        note.Descricao = normalized.Descricao;
+        note.Prioridade = normalized.Prioridade;
+
+        note.Categorias.Clear();
+
+        foreach (Category categoria in categorias)
+        {
+            note.Categorias.Add(categoria);
+        }
+
+        await _noteRepository.UpdateAsync(note, cancellationToken);
+
+        return true;
+    }
+
+    public async Task<bool> DeleteAsync(
+        int id,
+        CancellationToken cancellationToken = default)
+    {
+        Note? note = await _noteRepository.GetByIdAsync(id, cancellationToken);
+
+        if (note is null)
+        {
+            return false;
+        }
+
+        await _noteRepository.DeleteAsync(note, cancellationToken);
+
+        return true;
+    }
+
+    private async Task<NoteInput> ValidateAndNormalizeAsync(
+        NoteInput input,
+        CancellationToken cancellationToken)
+    {
+        var normalized = new NoteInput
+        {
+            Titulo = NormalizeText(input.Titulo),
+            Descricao = NormalizeText(input.Descricao),
+            Prioridade = input.Prioridade,
+            CategoriaIds = NormalizeCategoryIds(input.CategoriaIds)
+        };
+
+        var validationResult = await _validator.ValidateAsync(normalized, cancellationToken);
+
+        if (!validationResult.IsValid)
+        {
+            var errors = validationResult.Errors
+                .GroupBy(error => error.PropertyName)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.Select(error => error.ErrorMessage).ToArray());
+
+            throw new AppValidationException(errors);
+        }
+
+        return normalized;
+    }
+
+    private async Task<IReadOnlyList<Category>> GetCategoriesAsync(
+        IReadOnlyCollection<int> categoriaIds,
+        CancellationToken cancellationToken)
+    {
+        if (categoriaIds.Count == 0)
+        {
+            return Array.Empty<Category>();
+        }
+
+        IReadOnlyList<Category> categorias = await _categoryRepository.GetByIdsAsync(
+            categoriaIds,
+            cancellationToken);
+
+        if (categorias.Count != categoriaIds.Count)
+        {
+            throw new AppValidationException(string.Empty, MissingCategoriesMessage);
+        }
+
+        return categorias;
+    }
+
+    private static string? NormalizeText(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        return value.Trim();
+    }
+
+    private static IReadOnlyList<int> NormalizeCategoryIds(
+        IReadOnlyCollection<int>? categoriaIds)
+    {
+        if (categoriaIds is null || categoriaIds.Count == 0)
+        {
+            return Array.Empty<int>();
+        }
+
+        return categoriaIds.Distinct().ToArray();
+    }
+
+    private static NoteDto ToDto(Note note) =>
+        new(
+            note.Id,
+            note.Titulo,
+            note.Descricao,
+            note.Prioridade,
+            note.CriadoEm,
+            note.AtualizadoEm,
+            note.Categorias
+                .OrderBy(categoria => categoria.Titulo)
+                .Select(categoria => new CategoryDto(
+                    categoria.Id,
+                    categoria.Titulo,
+                    categoria.CriadoEm,
+                    categoria.AtualizadoEm))
+                .ToList());
+}

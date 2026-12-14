@@ -26,6 +26,7 @@ public static class DependencyInjection
             options.UseSqlServer(connectionString));
 
         services.AddScoped<ICategoryRepository, CategoryRepository>();
+        services.AddScoped<INoteRepository, NoteRepository>();
 
         return services;
     }

@@ -33,6 +33,20 @@ public sealed class CategoryRepository : ICategoryRepository
             .SingleOrDefaultAsync(category => category.Id == id, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Category>> GetByIdsAsync(
+        IReadOnlyCollection<int> ids,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return Array.Empty<Category>();
+        }
+
+        return await _dbContext.Categories
+            .Where(category => ids.Contains(category.Id))
+            .ToListAsync(cancellationToken);
+    }
+
     public Task<bool> TituloExistsAsync(
         string titulo,
         int? ignoreId = null,
