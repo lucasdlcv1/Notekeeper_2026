@@ -1,0 +1,55 @@
+@model NoteFormViewModel
+
+<div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+<div class="mb-3">
+    <label asp-for="Titulo" class="form-label"></label>
+    <input asp-for="Titulo" class="form-control" autocomplete="off" autofocus />
+    <span asp-validation-for="Titulo" class="text-danger"></span>
+</div>
+
+<div class="mb-3">
+    <label asp-for="Descricao" class="form-label"></label>
+    <textarea asp-for="Descricao" class="form-control" rows="4"></textarea>
+    <span asp-validation-for="Descricao" class="text-danger"></span>
+</div>
+
+<div class="mb-3">
+    <label asp-for="Prioridade" class="form-label"></label>
+    <select asp-for="Prioridade" class="form-select">
+        @foreach (NotePriority prioridade in Enum.GetValues<NotePriority>())
+        {
+            <option value="@prioridade" selected="@(prioridade == Model.Prioridade)">
+                @prioridade.ToDisplayName()
+            </option>
+        }
+    </select>
+    <span asp-validation-for="Prioridade" class="text-danger"></span>
+</div>
+
+<div class="mb-3">
+    <span class="form-label d-block">Categorias</span>
+    @if (Model.CategoriasDisponiveis.Count == 0)
+    {
+        <p class="text-muted small mb-2">Nenhuma categoria cadastrada. A nota pode ser salva sem categorias.</p>
+        <a class="btn btn-sm btn-outline-secondary" asp-controller="Categories" asp-action="Create">Nova categoria</a>
+    }
+    else
+    {
+        <div class="d-flex flex-wrap gap-3">
+            @foreach (CategoryOptionViewModel categoria in Model.CategoriasDisponiveis)
+            {
+                <div class="form-check">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           name="CategoriaIds"
+                           value="@categoria.Id"
+                           id="nota-categoria-@categoria.Id"
+                           checked="@(Model.CategoriaIds.Contains(categoria.Id))" />
+                    <label class="form-check-label" for="nota-categoria-@categoria.Id">@categoria.Titulo</label>
+                </div>
+            }
+        </div>
+        <p class="form-text mb-0">As categorias são opcionais.</p>
+    }
+</div>
