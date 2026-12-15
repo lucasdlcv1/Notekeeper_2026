@@ -2,9 +2,11 @@
 
 Aplicação web pessoal para registrar notas rápidas com prioridade (**Baixa**, **Média** ou **Alta**) e organizá-las em categorias reutilizáveis. A lista de notas pode ser filtrada por uma ou várias categorias, com semântica **OU**: a nota aparece se tiver pelo menos uma das categorias selecionadas.
 
-As notas são exibidas como post-its com descrição e cor por prioridade, aceitam checklist opcional com percentual de conclusão e podem ser marcadas diretamente na listagem. A aplicação abre diretamente na seção de notas, usa ícones nas ações principais, segue o tema claro ou escuro do sistema com alternância manual entre Sistema, Claro e Escuro, e oferece um filtro de categorias compacto com busca: categorias selecionadas ficam fixas e destacadas enquanto o usuário procura outras.
+As notas são exibidas como post-its com descrição e cor por prioridade, aceitam checklist opcional com percentual de conclusão e podem ser marcadas diretamente na listagem. A aplicação abre diretamente na seção de notas, usa ícones nas ações principais, segue o tema claro ou escuro do sistema com alternância manual entre Sistema, Claro e Escuro, e oferece um filtro de categorias compacto com busca: categorias selecionadas ficam fixas e destacadas enquanto o usuário procura outras. O filtro é dinâmico — aplica ao clicar em categorias ou no período pelo mini-calendário, sem botão Filtrar —, exibe por espaço apenas as selecionadas e as mais recentes (as demais surgem na busca), e os avisos de notificação na página aparecem fixos no canto inferior esquerdo.
 
-> **Status:** em desenvolvimento — Fase 5 (seed, integração, post-its, checklist e tema) concluída e validada manualmente. A próxima etapa é a Fase 6 (homologação e aceite).
+A fase de features adicionais agrega agenda às notas: data e horário opcionais de evento (sem horário = dia inteiro), filtro de notas por dia específico ou período inclusivo, aba **Calendário** com visão mensal começando na segunda-feira e notificações no navegador com antecedência configurável por nota (5, 15, 30 minutos, 1 hora ou 1 dia), exibidas enquanto a aplicação estiver aberta e com aviso visual na página como alternativa.
+
+> **Status:** Fase de features adicionais (Agenda, calendário e notificações) implementada; Fases 6 (homologação e aceite) e 7 (evolução pós-MVP) adiadas.
 
 ## Stack
 
@@ -109,6 +111,7 @@ Notekeeper_2026/
 
 - O banco `NoteKeeperDb` é criado pela migration `InitialCreate` da Fase 1.
 - A migration `AddNoteChecklistItems` da Fase 5 cria a tabela `NoteChecklistItems`, com FK em cascata para `Notes` e índice por `(NoteId, Ordem)`, sem alterar as colunas existentes de `Notes`.
+- A migration `AddNoteEvent` adiciona `DataEvento` (`date`), `HoraEvento` (`time(0)`) e `AvisoMinutosAntes` (`int`) opcionais em `Notes`, além do índice `(IsDeleted, DataEvento)`. Notas existentes permanecem sem evento e sem notificação.
 - Em **Development**, migrations pendentes e o seed são aplicados automaticamente no startup. O seed é idempotente: só popula quando não há notas nem categorias e não roda fora de Development. Em produção, aplique migrations explicitamente antes de iniciar a aplicação.
 - A collation do servidor deve ser **case-insensitive** (`SQL_Latin1_General_CP1_CI_AS`), garantindo a regra de título único de categoria sem diferenciar maiúsculas de minúsculas. O mapeamento também fixa essa collation nas colunas de texto, para não depender apenas do ambiente.
 - Para criar/aplicar migrations manualmente, carregue primeiro o ambiente de Development (necessário para os user secrets):
@@ -136,10 +139,13 @@ Notekeeper_2026/
 | 3 | Notas: núcleo e persistência | ✅ Concluída |
 | 4 | Notas: interface e filtro OU | ✅ Concluída |
 | 5 | Seed, integração, post-its, checklist e tema | ✅ Concluída |
-| 6 | Homologação e aceite | Pendente |
-| 7 | Evolução pós-MVP (testes, busca, paginação, etc.) | Pendente |
+| Adicional | Agenda, calendário e notificações | ✅ Implementada |
+| 6 | Homologação e aceite | Adiada |
+| 7 | Evolução pós-MVP (testes, busca, paginação, etc.) | Adiada |
 
-A Fase 5 está implementada e validada manualmente: seed idempotente, startup automático em Development, abertura direta em notas, post-its, checklist opcional, tema automático/manual, ações com ícones, filtro de categorias compacto com busca e categorias selecionadas fixas, e interface revisada em PT-BR. Editar, excluir e tema usam somente ícone; no desktop, editar e excluir aparecem ao passar o mouse ou focar o item, e no mobile ficam sempre visíveis. A próxima etapa é a Fase 6.
+A Fase 5 está implementada e validada manualmente: seed idempotente, startup automático em Development, abertura direta em notas, post-its, checklist opcional, tema automático/manual, ações com ícones, filtro de categorias compacto com busca e categorias selecionadas fixas, e interface revisada em PT-BR. Editar, excluir e tema usam somente ícone; no desktop, editar e excluir aparecem ao passar o mouse ou focar o item, e no mobile ficam sempre visíveis.
+
+A Fase de features adicionais acrescenta evento único por nota (dia inteiro quando não há horário), filtro combinável de datas, calendário mensal e notificações no navegador com permissão explícita, deduplicação em `localStorage` e fallback visual na página. As Fases 6 e 7 ficam adiadas até a conclusão desta etapa.
 
 ## Documentação
 
@@ -154,3 +160,5 @@ A Fase 5 está implementada e validada manualmente: seed idempotente, startup au
 - A exclusão de notas é lógica (`IsDeleted`); não há tela de lixeira/restauração no MVP.
 - O checklist é opcional e armazenado em `NoteChecklistItems`; a nota continua válida sem itens.
 - O tema é aplicado no navegador via `data-bs-theme` e `localStorage`; não há preferência armazenada no servidor.
+- Notificações funcionam somente com a aplicação aberta (Web Notifications API + agendador no cliente). Sem permissão ou com notificações desativadas, o lembrete aparece como alerta dispensável na página. Eventos de dia inteiro usam 09:00 locais como referência do aviso.
+- Data e horário do evento pertencem ao calendário local do usuário; não há recorrência, múltiplos eventos por nota, fuso por evento nem integração com calendários externos.

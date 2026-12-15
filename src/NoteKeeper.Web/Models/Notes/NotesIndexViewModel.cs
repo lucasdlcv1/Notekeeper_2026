@@ -11,7 +11,14 @@ public sealed class NotesIndexViewModel
     public IReadOnlySet<int> CategoriasSelecionadas { get; init; } =
         new HashSet<int>();
 
-    public bool TemFiltro => CategoriasSelecionadas.Count > 0;
+    public DateOnly? DataInicio { get; init; }
+
+    public DateOnly? DataFim { get; init; }
+
+    public bool TemFiltro =>
+        CategoriasSelecionadas.Count > 0 || TemFiltroData;
+
+    public bool TemFiltroData => DataInicio.HasValue || DataFim.HasValue;
 
     public bool TemCategorias => Categorias.Count > 0;
 

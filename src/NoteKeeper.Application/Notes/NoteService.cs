@@ -27,11 +27,24 @@ public sealed class NoteService : INoteService
 
     public async Task<IReadOnlyList<NoteDto>> GetAllAsync(
         IReadOnlyCollection<int>? categoriaIds = null,
+        DateOnly? dataInicio = null,
+        DateOnly? dataFim = null,
         CancellationToken cancellationToken = default)
     {
         IReadOnlyList<Note> notes = await _noteRepository.GetAllAsync(
             NormalizeCategoryIds(categoriaIds),
+            dataInicio,
+            dataFim,
             cancellationToken);
+
+        return notes.Select(ToDto).ToList();
+    }
+
+    public async Task<IReadOnlyList<NoteDto>> GetWithReminderAsync(
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<Note> notes =
+            await _noteRepository.GetWithReminderAsync(cancellationToken);
 
         return notes.Select(ToDto).ToList();
     }
@@ -59,6 +72,9 @@ public sealed class NoteService : INoteService
             Titulo = normalized.Titulo,
             Descricao = normalized.Descricao,
             Prioridade = normalized.Prioridade,
+            DataEvento = normalized.DataEvento,
+            HoraEvento = normalized.HoraEvento,
+            AvisoMinutosAntes = normalized.AvisoMinutosAntes,
             Categorias = categorias.ToList(),
             Checklist = MapNewChecklist(normalized.Checklist)
         };
@@ -88,6 +104,9 @@ public sealed class NoteService : INoteService
         note.Titulo = normalized.Titulo;
         note.Descricao = normalized.Descricao;
         note.Prioridade = normalized.Prioridade;
+        note.DataEvento = normalized.DataEvento;
+        note.HoraEvento = normalized.HoraEvento;
+        note.AvisoMinutosAntes = normalized.AvisoMinutosAntes;
         note.AtualizadoEm = DateTime.UtcNow;
 
         note.Categorias.Clear();
@@ -160,6 +179,9 @@ public sealed class NoteService : INoteService
             Titulo = NormalizeText(input.Titulo),
             Descricao = NormalizeText(input.Descricao),
             Prioridade = input.Prioridade,
+            DataEvento = input.DataEvento,
+            HoraEvento = input.HoraEvento,
+            AvisoMinutosAntes = input.AvisoMinutosAntes,
             CategoriaIds = NormalizeCategoryIds(input.CategoriaIds),
             Checklist = NormalizeChecklist(input.Checklist)
         };
@@ -175,6 +197,12 @@ public sealed class NoteService : INoteService
                     group => group.Select(error => error.ErrorMessage).ToArray());
 
             throw new AppValidationException(errors);
+        }
+
+        if (!normalized.DataEvento.HasValue)
+        {
+            normalized.HoraEvento = null;
+            normalized.AvisoMinutosAntes = null;
         }
 
         return normalized;
@@ -326,5 +354,8 @@ public sealed class NoteService : INoteService
                     item.Texto,
                     item.Concluido,
                     item.Ordem))
-                .ToList());
+                .ToList(),
+            note.DataEvento,
+            note.HoraEvento,
+            note.AvisoMinutosAntes);
 }

@@ -1,216 +1,327 @@
 @model NotesIndexViewModel
 @{
     ViewData["Title"] = "Notas";
+    string? dataInicioValor = Model.DataInicio?.ToString("yyyy-MM-dd");
+    string? dataFimValor = Model.DataFim?.ToString("yyyy-MM-dd");
 }
-
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-    <div>
-        <h1 class="h3 mb-1">Notas</h1>
-        <p class="text-muted mb-0">Registre ideias rápidas e organize-as por prioridade e categorias.</p>
-    </div>
-    <a class="btn btn-primary" asp-action="Create">
-        <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-plus"></use></svg>
-        Nova nota
-    </a>
-</div>
 
 @if (!Model.TemCategorias)
 {
     <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2" role="alert">
-        <span>Nenhuma categoria cadastrada. O filtro fica indisponível, mas você ainda pode registrar notas.</span>
-        <a class="btn btn-sm btn-outline-primary" asp-controller="Categories" asp-action="Create">
-            <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-plus"></use></svg>
-            Nova categoria
-        </a>
-    </div>
-}
-else
-{
-    <form asp-action="Index" method="get" class="card border-0 shadow-sm mb-4 filter-card" id="category-filter">
-        <div class="card-body">
-            <div class="filter-toolbar-main">
-                <span class="filter-title">
-                    <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-tag"></use></svg>
-                    Categorias
-                </span>
-                <div class="input-group input-group-sm filter-search">
-                    <span class="input-group-text" aria-hidden="true">
-                        <svg class="icon" focusable="false"><use href="#icon-search"></use></svg>
-                    </span>
-                    <input type="search"
-                           id="category-filter-search"
-                           class="form-control"
-                           placeholder="Buscar categoria..."
-                           aria-label="Buscar categoria para filtrar"
-                           autocomplete="off" />
-                    <button type="button"
-                            class="btn btn-outline-secondary d-none"
-                            id="clear-category-search"
-                            aria-label="Limpar busca de categorias"
-                            title="Limpar busca">
-                        <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg>
-                    </button>
-                </div>
-                <div class="filter-actions">
-                    <button type="submit" class="btn btn-sm btn-primary">
-                        <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-funnel"></use></svg>
-                        Filtrar
-                    </button>
-                    <a class="btn btn-sm btn-outline-secondary" asp-action="Index">
-                        <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg>
-                        Limpar filtro
-                    </a>
-                </div>
-            </div>
-
-            <div id="category-filter-options" class="filter-chips" role="group" aria-label="Categorias para filtrar">
-                @foreach (CategoryOptionViewModel categoria in Model.Categorias)
-                {
-                    <div class="filter-chip-item" data-category-item data-category-name="@categoria.Titulo">
-                        <input class="filter-check"
-                               type="checkbox"
-                               name="categoriaIds"
-                               value="@categoria.Id"
-                               id="filtro-categoria-@categoria.Id"
-                               checked="@(Model.CategoriasSelecionadas.Contains(categoria.Id))" />
-                        <label class="filter-chip" for="filtro-categoria-@categoria.Id">
-                            <svg class="icon filter-chip-check" aria-hidden="true" focusable="false"><use href="#icon-check"></use></svg>
-                            <span>@categoria.Titulo</span>
-                        </label>
-                    </div>
-                }
-            </div>
-
-            <p id="category-filter-empty" class="filter-empty text-muted small mb-0 mt-2 d-none">Nenhuma categoria encontrada para a busca.</p>
-            <p class="filter-hint form-text mb-0 mt-2">Categorias selecionadas ficam fixas no início. A nota aparece se tiver pelo menos uma delas.</p>
+        <span>Nenhuma categoria cadastrada. O filtro por categorias fica indisponível, mas você ainda pode filtrar por data
+            e registrar notas.</span>
+            <a class="btn btn-sm btn-outline-primary" asp-controller="Categories" asp-action="Create">
+                <svg class="icon" aria-hidden="true" focusable="false">
+                    <use href="#icon-plus"></use>
+                </svg>
+                Nova categoria
+            </a>
         </div>
-    </form>
-}
+    }
 
-@if (Model.TemNotas)
-{
-    <div class="row g-3">
-        @foreach (NoteListItemViewModel nota in Model.Notas)
-        {
-            <div class="col-12 col-md-6 col-xl-4">
-                <article class="postit h-100 @nota.Prioridade.ToPostItCssClass()">
-                    <div class="postit-fita" aria-hidden="true"></div>
-                    <div class="postit-conteudo d-flex flex-column">
-                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                            <h2 class="h5 mb-0 postit-titulo">@nota.Titulo.ToDisplayTitle()</h2>
-                            <span class="badge @nota.Prioridade.ToBadgeCssClass()">@nota.Prioridade.ToDisplayName()</span>
-                        </div>
-
-                        @if (!string.IsNullOrWhiteSpace(nota.Descricao))
+    <div class="notes-layout">
+        <aside class="notes-filter-sidebar" aria-label="Filtros de notas">
+            <form asp-action="Index" method="get" class="card border-0 shadow-sm filter-card" id="category-filter">
+                <div class="card-body filter-body">
+                    <div class="filter-toolbar-main">
+                        @if (Model.TemCategorias)
                         {
-                            <p class="postit-descricao mb-3">@nota.Descricao</p>
-                        }
-
-                        <p class="postit-meta small mb-2">Criada em @nota.CriadoEm.ToLocalTimeFromUtc().ToString("dd/MM/yyyy HH:mm")</p>
-
-                        @if (nota.Categorias.Count > 0)
-                        {
-                            <div class="d-flex flex-wrap gap-1 mb-3">
-                                @foreach (CategoryOptionViewModel categoria in nota.Categorias)
-                                {
-                                    <span class="badge postit-tag">@categoria.Titulo</span>
-                                }
+                            <span class="filter-title">
+                                <svg class="icon" aria-hidden="true" focusable="false">
+                                    <use href="#icon-tag"></use>
+                                </svg>
+                                Categorias
+                            </span>
+                            <div class="input-group input-group-sm filter-search">
+                                <span class="input-group-text" aria-hidden="true">
+                                    <svg class="icon" focusable="false">
+                                        <use href="#icon-search"></use>
+                                    </svg>
+                                </span>
+                                <input type="search" id="category-filter-search" class="form-control"
+                                       placeholder="Buscar categoria..." aria-label="Buscar categoria para filtrar"
+                                       autocomplete="off" />
+                                <button type="button" class="btn btn-outline-secondary d-none" id="clear-category-search"
+                                        aria-label="Limpar busca de categorias" title="Limpar busca">
+                                    <svg class="icon" aria-hidden="true" focusable="false">
+                                        <use href="#icon-x"></use>
+                                    </svg>
+                                </button>
                             </div>
                         }
                         else
                         {
-                            <p class="postit-meta small mb-3">Sem categorias</p>
+                            <span class="filter-title">
+                                <svg class="icon" aria-hidden="true" focusable="false">
+                                    <use href="#icon-funnel"></use>
+                                </svg>
+                                Filtros
+                            </span>
                         }
-
-                        @if (nota.TemChecklist)
+                        @if (Model.TemCategorias)
                         {
-                            <div class="postit-checklist mt-1 mb-3">
-                                <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
-                                    <span class="small fw-semibold">Checklist</span>
-                                    <span class="small fw-semibold">@nota.PercentualConcluido%</span>
-                                </div>
-                                <div class="progress postit-progress mb-1" role="progressbar"
-                                     aria-label="Progresso do checklist"
-                                     aria-valuenow="@nota.PercentualConcluido"
-                                     aria-valuemin="0"
-                                     aria-valuemax="100">
-                                    <div class="progress-bar" style="width: @nota.PercentualConcluido%"></div>
-                                </div>
-                                <p class="postit-meta small mb-2">@nota.TotalConcluidos de @nota.TotalItens concluídos</p>
-
-                                <ul class="list-unstyled mb-0 postit-checklist-itens">
-                                    @foreach (ChecklistItemViewModel item in nota.Checklist)
-                                    {
-                                        <li>
-                                            <form asp-action="ToggleChecklistItem" method="post" class="postit-checklist-form">
-                                                <input type="hidden" name="noteId" value="@nota.Id" />
-                                                <input type="hidden" name="itemId" value="@item.Id" />
-                                                <input type="hidden" name="concluido" value="@(item.Concluido ? "false" : "true")" />
-                                                @foreach (int categoriaId in Model.CategoriasSelecionadas)
-                                                {
-                                                    <input type="hidden" name="categoriaIds" value="@categoriaId" />
-                                                }
-                                                <div class="form-check mb-1">
-                                                    <input class="form-check-input postit-check"
-                                                           type="checkbox"
-                                                           id="checklist-@nota.Id-@item.Id"
-                                                           checked="@item.Concluido"
-                                                           onchange="this.form.submit()" />
-                                                    <label class="form-check-label @(item.Concluido ? "postit-item-concluido" : "")"
-                                                           for="checklist-@nota.Id-@item.Id">@item.Texto</label>
-                                                </div>
-                                            </form>
-                                        </li>
-                                    }
-                                </ul>
+                            <div id="category-filter-options" class="filter-chips" role="group"
+                                 aria-label="Categorias para filtrar">
+                                @foreach (CategoryOptionViewModel categoria in Model.Categorias)
+                                {
+                                    <div class="filter-chip-item" data-category-item data-category-name="@categoria.Titulo">
+                                        <input class="filter-check" type="checkbox" name="categoriaIds" value="@categoria.Id"
+                                               id="filtro-categoria-@categoria.Id"
+                                               checked="@(Model.CategoriasSelecionadas.Contains(categoria.Id))" />
+                                        <label class="filter-chip" for="filtro-categoria-@categoria.Id">
+                                            <svg class="icon filter-chip-check" aria-hidden="true" focusable="false">
+                                                <use href="#icon-check"></use>
+                                            </svg>
+                                            <span>@categoria.Titulo</span>
+                                        </label>
+                                    </div>
+                                }
                             </div>
                         }
-
-                        <div class="mt-auto d-flex gap-2 postit-acoes">
-                            <a class="btn btn-sm btn-icon postit-btn"
-                               asp-action="Edit"
-                               asp-route-id="@nota.Id"
-                               aria-label="Editar nota: @nota.Titulo.ToDisplayTitle()"
-                               title="Editar">
-                                <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-pencil"></use></svg>
-                            </a>
-                            <a class="btn btn-sm btn-icon postit-btn postit-btn-danger"
-                               asp-action="Delete"
-                               asp-route-id="@nota.Id"
-                               aria-label="Excluir nota: @nota.Titulo.ToDisplayTitle()"
-                               title="Excluir">
-                                <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-trash"></use></svg>
+                        <div class="filter-period">
+                            <button type="button" id="periodo-evento-btn" class="btn btn-sm btn-outline-secondary period-btn"
+                                    aria-haspopup="dialog" aria-expanded="false" aria-controls="periodo-calendario"
+                                    aria-label="Selecionar período do evento" title="Período do evento">
+                                <svg class="icon" aria-hidden="true" focusable="false">
+                                    <use href="#icon-calendar"></use>
+                                </svg>
+                                <span id="periodo-evento-label" class="periodo-label"></span>
+                            </button>
+                            <div id="periodo-calendario" class="periodo-calendario" role="dialog"
+                                 aria-label="Calendário para selecionar o período" hidden>
+                                <div class="periodo-cabecalho">
+                                    <button type="button" id="periodo-mes-anterior" class="btn btn-sm btn-outline-secondary"
+                                            aria-label="Mês anterior">
+                                        <svg class="icon" aria-hidden="true" focusable="false">
+                                            <use href="#icon-arrow-left"></use>
+                                        </svg>
+                                    </button>
+                                    <span id="periodo-calendario-mes" class="periodo-mes"></span>
+                                    <button type="button" id="periodo-mes-proximo" class="btn btn-sm btn-outline-secondary"
+                                            aria-label="Próximo mês">
+                                        <svg class="icon" aria-hidden="true" focusable="false">
+                                            <use href="#icon-arrow-right"></use>
+                                        </svg>
+                                    </button>
+                                </div>
+                                <div class="periodo-semana" aria-hidden="true">
+                                    <span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span><span>D</span>
+                                </div>
+                                <div id="periodo-calendario-grade" class="periodo-grade"></div>
+                                <div class="periodo-rodape">
+                                    <button type="button" id="periodo-limpar" class="btn btn-sm btn-outline-secondary">Limpar</button>
+                                    <button type="button" id="periodo-aplicar" class="btn btn-sm btn-primary">Aplicar</button>
+                                </div>
+                            </div>
+                            <label class="visually-hidden" for="dataInicio">De</label>
+                            <input type="date" id="dataInicio" name="dataInicio" class="visually-hidden"
+                                   value="@dataInicioValor" />
+                            <label class="visually-hidden" for="dataFim">Até</label>
+                            <input type="date" id="dataFim" name="dataFim" class="visually-hidden"
+                                   value="@dataFimValor" />
+                        </div>
+                        <div class="filter-actions">
+                            <button type="submit" class="btn btn-sm btn-primary">
+                                <svg class="icon" aria-hidden="true" focusable="false">
+                                    <use href="#icon-funnel"></use>
+                                </svg>
+                                Filtrar
+                            </button>
+                            <a class="btn btn-sm btn-outline-secondary" asp-action="Index">
+                                <svg class="icon" aria-hidden="true" focusable="false">
+                                    <use href="#icon-x"></use>
+                                </svg>
+                                Limpar filtro
                             </a>
                         </div>
                     </div>
-                </article>
+
+                    @if (Model.TemCategorias)
+                    {
+                        <p id="category-filter-empty" class="filter-empty text-muted small mb-0 d-none">Nenhuma categoria
+                            encontrada para a busca.</p>
+                        }
+
+                        @Html.ValidationMessage("dataInicio", null, new { @class = "text-danger small d-block" })
+
+                    </div>
+                </form>
+            </aside>
+
+            <section class="notes-content">
+                @if (Model.TemNotas)
+                {
+                    <div class="row g-3">
+                        @foreach (NoteListItemViewModel nota in Model.Notas)
+                        {
+                            <div class="col-12 col-md-6 col-xl-4 col-xxl-3">
+                                <article class="postit h-100 @nota.Prioridade.ToPostItCssClass()">
+                                    <div class="postit-fita" aria-hidden="true"></div>
+                                    <div class="postit-conteudo d-flex flex-column">
+                                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                            <h2 class="h5 mb-0 postit-titulo">@nota.Titulo.ToDisplayTitle()</h2>
+                                            <span
+                                            class="badge @nota.Prioridade.ToBadgeCssClass()">@nota.Prioridade.ToDisplayName()</span>
+                                        </div>
+
+                                        @if (!string.IsNullOrWhiteSpace(nota.Descricao))
+                                        {
+                                            <p class="postit-descricao mb-3">@nota.Descricao</p>
+                                        }
+
+                                        <p class="postit-meta small mb-2">Criada em
+                                            @nota.CriadoEm.ToLocalTimeFromUtc().ToString("dd/MM/yyyy HH:mm")</p>
+
+                                            @if (nota.TemEvento)
+                                            {
+                                                <p class="postit-evento small mb-2">
+                                                    <svg class="icon" aria-hidden="true" focusable="false">
+                                                        <use href="#icon-calendar"></use>
+                                                    </svg>
+                                                    <span class="fw-semibold">@nota.EventoDataFormatada</span>
+                                                    <span aria-hidden="true">·</span>
+                                                    <span>@nota.EventoHoraFormatada</span>
+                                                    @if (nota.AvisoMinutosAntes.HasValue)
+                                                    {
+                                                        <span class="postit-evento-aviso">
+                                                            <svg class="icon" aria-hidden="true" focusable="false">
+                                                                <use href="#icon-bell"></use>
+                                                            </svg>
+                                                            <span>@nota.AvisoMinutosAntes.Value.ToReminderDisplayText()</span>
+                                                        </span>
+                                                    }
+                                                </p>
+                                            }
+
+                                            @if (nota.Categorias.Count > 0)
+                                            {
+                                                <div class="d-flex flex-wrap gap-1 mb-3">
+                                                    @foreach (CategoryOptionViewModel categoria in nota.Categorias)
+                                                    {
+                                                        <span class="badge postit-tag">@categoria.Titulo</span>
+                                                    }
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <p class="postit-meta small mb-3">Sem categorias</p>
+                                            }
+
+                                            @if (nota.TemChecklist)
+                                            {
+                                                <div class="postit-checklist mt-1 mb-3">
+                                                    <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                                        <span class="small fw-semibold">Checklist</span>
+                                                        <span class="small fw-semibold">@nota.PercentualConcluido%</span>
+                                                    </div>
+                                                    <div class="progress postit-progress mb-1" role="progressbar"
+                                                         aria-label="Progresso do checklist" aria-valuenow="@nota.PercentualConcluido"
+                                                         aria-valuemin="0" aria-valuemax="100">
+                                                        <div class="progress-bar" style="width: @nota.PercentualConcluido%"></div>
+                                                    </div>
+                                                    <p class="postit-meta small mb-2">@nota.TotalConcluidos de @nota.TotalItens concluídos</p>
+
+                                                    <ul class="list-unstyled mb-0 postit-checklist-itens">
+                                                        @foreach (ChecklistItemViewModel item in nota.Checklist)
+                                                        {
+                                                            <li>
+                                                                <form asp-action="ToggleChecklistItem" method="post" class="postit-checklist-form">
+                                                                    <input type="hidden" name="noteId" value="@nota.Id" />
+                                                                    <input type="hidden" name="itemId" value="@item.Id" />
+                                                                    <input type="hidden" name="concluido"
+                                                                           value="@(item.Concluido ? "false" : "true")" />
+                                                                    @foreach (int categoriaId in Model.CategoriasSelecionadas)
+                                                                    {
+                                                                        <input type="hidden" name="categoriaIds" value="@categoriaId" />
+                                                                    }
+                                                                    @if (Model.DataInicio.HasValue)
+                                                                    {
+                                                                        <input type="hidden" name="dataInicio" value="@dataInicioValor" />
+                                                                    }
+                                                                    @if (Model.DataFim.HasValue)
+                                                                    {
+                                                                        <input type="hidden" name="dataFim" value="@dataFimValor" />
+                                                                    }
+                                                                    <div class="form-check mb-1">
+                                                                        <input class="form-check-input postit-check" type="checkbox"
+                                                                               id="checklist-@nota.Id-@item.Id" checked="@item.Concluido"
+                                                                               onchange="this.form.submit()" />
+                                                                        <label
+                                                                        class="form-check-label @(item.Concluido ? "postit-item-concluido" : "")"
+                                                                        for="checklist-@nota.Id-@item.Id">@item.Texto</label>
+                                                                    </div>
+                                                                </form>
+                                                            </li>
+                                                        }
+                                                    </ul>
+                                                </div>
+                                            }
+
+                                            <div class="mt-auto d-flex gap-2 postit-acoes">
+                                                <a class="btn btn-sm btn-icon postit-btn" asp-action="Edit" asp-route-id="@nota.Id"
+                                                   aria-label="Editar nota: @nota.Titulo.ToDisplayTitle()" title="Editar">
+                                                    <svg class="icon" aria-hidden="true" focusable="false">
+                                                        <use href="#icon-pencil"></use>
+                                                    </svg>
+                                                </a>
+                                                <a class="btn btn-sm btn-icon postit-btn postit-btn-danger" asp-action="Delete"
+                                                   asp-route-id="@nota.Id" aria-label="Excluir nota: @nota.Titulo.ToDisplayTitle()"
+                                                   title="Excluir">
+                                                    <svg class="icon" aria-hidden="true" focusable="false">
+                                                        <use href="#icon-trash"></use>
+                                                    </svg>
+                                                </a>
+                                            </div>
+                                        </div>
+                                    </article>
+                                </div>
+                            }
+                        </div>
+                    }
+        else if (Model.TemFiltro)
+                    {
+                        <div class="card border-0 shadow-sm">
+                            <div class="card-body text-center py-5">
+                                <h2 class="h5">Nenhuma nota encontrada para o filtro</h2>
+                                <p class="text-muted mb-3">Tente outras categorias ou datas, ou limpe o filtro para ver todas as notas.
+                                </p>
+                                <a class="btn btn-primary" asp-action="Index">
+                                    <svg class="icon" aria-hidden="true" focusable="false">
+                                        <use href="#icon-x"></use>
+                                    </svg>
+                                    Limpar filtro
+                                </a>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="card border-0 shadow-sm">
+                            <div class="card-body text-center py-5">
+                                <h2 class="h5">Nenhuma nota cadastrada</h2>
+                                <p class="text-muted mb-3">Crie a primeira nota para começar.</p>
+                                <a class="btn btn-primary" asp-action="Create">
+                                    <svg class="icon" aria-hidden="true" focusable="false">
+                                        <use href="#icon-plus"></use>
+                                    </svg>
+                                    Nova nota
+                                 
+                                </a>
+                            </div>
+                        </div>
+                    }
+                </section>
             </div>
-        }
-    </div>
-}
-else if (Model.TemFiltro)
-{
-    <div class="card border-0 shadow-sm">
-        <div class="card-body text-center py-5">
-            <h2 class="h5">Nenhuma nota encontrada para o filtro</h2>
-            <p class="text-muted mb-3">Tente selecionar outras categorias ou limpe o filtro para ver todas as notas.</p>
-            <a class="btn btn-primary" asp-action="Index">
-                <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg>
-                Limpar filtro
-            </a>
-        </div>
-    </div>
-}
-else
-{
-    <div class="card border-0 shadow-sm">
-        <div class="card-body text-center py-5">
-            <h2 class="h5">Nenhuma nota cadastrada</h2>
-            <p class="text-muted mb-3">Crie a primeira nota para começar.</p>
-            <a class="btn btn-primary" asp-action="Create">
-                <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-plus"></use></svg>
-                Nova nota
-            </a>
-        </div>
-    </div>
-}
+
+  
+            @if (Model.TemNotas)
+            {
+                <div class="nova-nota-wrapper">
+                    <a class="btn btn-primary btn-nova-nota" asp-action="Create" aria-label="Criar nova nota">
+                        <svg class="icon" aria-hidden="true" focusable="false">
+                            <use href="#icon-plus"></use>
+                        </svg>
+                        Nova nota
+                    </a>
+                </div>
+            }

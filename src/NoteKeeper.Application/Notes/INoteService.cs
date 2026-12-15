@@ -4,6 +4,11 @@ public interface INoteService
 {
     Task<IReadOnlyList<NoteDto>> GetAllAsync(
         IReadOnlyCollection<int>? categoriaIds = null,
+        DateOnly? dataInicio = null,
+        DateOnly? dataFim = null,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<NoteDto>> GetWithReminderAsync(
         CancellationToken cancellationToken = default);
 
     Task<NoteDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default);

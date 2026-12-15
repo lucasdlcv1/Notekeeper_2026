@@ -19,6 +19,17 @@ public sealed class NoteFormViewModel
     [Display(Name = "Prioridade")]
     public NotePriority Prioridade { get; set; } = NotePriority.Media;
 
+    [Display(Name = "Data do evento")]
+    [DataType(DataType.Date)]
+    public DateOnly? DataEvento { get; set; }
+
+    [Display(Name = "Horário do evento")]
+    [DataType(DataType.Time)]
+    public TimeOnly? HoraEvento { get; set; }
+
+    [Display(Name = "Notificação")]
+    public int? AvisoMinutosAntes { get; set; }
+
     [Display(Name = "Categorias")]
     public List<int> CategoriaIds { get; set; } = new();
 

@@ -27,6 +27,41 @@
     <span asp-validation-for="Prioridade" class="text-danger"></span>
 </div>
 
+<div class="mb-4 evento-section">
+    <h2 class="h6 mb-2">
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-calendar"></use></svg>
+        Evento
+    </h2>
+    <div class="row g-3">
+        <div class="col-sm-5 col-md-4">
+            <label asp-for="DataEvento" class="form-label"></label>
+            <input asp-for="DataEvento" class="form-control" type="date" asp-format="{0:yyyy-MM-dd}" />
+            <span asp-validation-for="DataEvento" class="text-danger small"></span>
+        </div>
+        <div class="col-sm-4 col-md-3">
+            <label asp-for="HoraEvento" class="form-label"></label>
+            <input asp-for="HoraEvento" class="form-control" type="time" asp-format="{0:HH:mm}" />
+            <span asp-validation-for="HoraEvento" class="text-danger small"></span>
+        </div>
+        <div class="col-sm-6 col-md-5">
+            <label asp-for="AvisoMinutosAntes" class="form-label"></label>
+            <select asp-for="AvisoMinutosAntes" class="form-select">
+                <option value="">Sem notificação</option>
+                <option value="5" selected="@(Model.AvisoMinutosAntes == 5)">5 minutos antes</option>
+                <option value="15" selected="@(Model.AvisoMinutosAntes == 15)">15 minutos antes</option>
+                <option value="30" selected="@(Model.AvisoMinutosAntes == 30)">30 minutos antes</option>
+                <option value="60" selected="@(Model.AvisoMinutosAntes == 60)">1 hora antes</option>
+                <option value="1440" selected="@(Model.AvisoMinutosAntes == 1440)">1 dia antes</option>
+            </select>
+            <span asp-validation-for="AvisoMinutosAntes" class="text-danger small"></span>
+        </div>
+    </div>
+    <p class="form-text mb-0 mt-2" id="evento-ajuda">
+        A data é opcional. Sem horário, o evento é de dia inteiro e uma eventual notificação usa 09:00 como referência.
+        Os avisos aparecem enquanto a aplicação estiver aberta.
+    </p>
+</div>
+
 <div class="mb-3">
     <span class="form-label d-block">Categorias</span>
     @if (Model.CategoriasDisponiveis.Count == 0)

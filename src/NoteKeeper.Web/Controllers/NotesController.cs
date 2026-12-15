@@ -20,16 +20,36 @@ public sealed class NotesController : Controller
 
     public async Task<IActionResult> Index(
         int[]? categoriaIds,
+        DateOnly? dataInicio,
+        DateOnly? dataFim,
         CancellationToken cancellationToken)
     {
         IReadOnlyList<int> selectedCategoryIds = categoriaIds?.Distinct().ToArray()
             ?? Array.Empty<int>();
 
+        bool periodoInvalido = dataInicio.HasValue &&
+            dataFim.HasValue &&
+            dataInicio.Value > dataFim.Value;
+
+        if (periodoInvalido)
+        {
+            ModelState.AddModelError(
+                "dataInicio",
+                "A data inicial não pode ser posterior à data final.");
+        }
+
+        DateOnly? filtroInicio = periodoInvalido ? null : dataInicio;
+        DateOnly? filtroFim = periodoInvalido ? null : dataFim;
+
         IReadOnlyList<CategoryDto> categories =
             await _categoryService.GetAllAsync(cancellationToken);
 
         IReadOnlyList<NoteDto> notes =
-            await _noteService.GetAllAsync(selectedCategoryIds, cancellationToken);
+            await _noteService.GetAllAsync(
+                selectedCategoryIds,
+                filtroInicio,
+                filtroFim,
+                cancellationToken);
 
         var model = new NotesIndexViewModel
         {
@@ -50,14 +70,23 @@ public sealed class NotesController : Controller
                             item.Id,
                             item.Texto,
                             item.Concluido))
-                        .ToList()))
+                        .ToList(),
+                    note.DataEvento,
+                    note.HoraEvento,
+                    note.AvisoMinutosAntes))
                 .ToList(),
             Categorias = categories
+                .OrderByDescending(category =>
+                    selectedCategoryIds.Contains(category.Id))
+                .ThenByDescending(category => category.CriadoEm)
+                .ThenByDescending(category => category.Id)
                 .Select(category => new CategoryOptionViewModel(
                     category.Id,
                     category.Titulo))
                 .ToList(),
-            CategoriasSelecionadas = selectedCategoryIds.ToHashSet()
+            CategoriasSelecionadas = selectedCategoryIds.ToHashSet(),
+            DataInicio = dataInicio,
+            DataFim = dataFim
         };
 
         return View(model);
@@ -120,6 +149,9 @@ public sealed class NotesController : Controller
             Titulo = note.Titulo,
             Descricao = note.Descricao,
             Prioridade = note.Prioridade,
+            DataEvento = note.DataEvento,
+            HoraEvento = note.HoraEvento,
+            AvisoMinutosAntes = note.AvisoMinutosAntes,
             CategoriaIds = note.Categorias.Select(category => category.Id).ToList(),
             UsarChecklist = note.Checklist.Count > 0,
             Checklist = note.Checklist
@@ -190,6 +222,8 @@ public sealed class NotesController : Controller
         int itemId,
         bool concluido,
         int[]? categoriaIds,
+        DateOnly? dataInicio,
+        DateOnly? dataFim,
         CancellationToken cancellationToken)
     {
         bool updated = await _noteService.SetChecklistItemCompletedAsync(
@@ -206,7 +240,12 @@ public sealed class NotesController : Controller
         int[] selectedCategoryIds = categoriaIds?.Distinct().ToArray()
             ?? Array.Empty<int>();
 
-        return RedirectToAction(nameof(Index), new { categoriaIds = selectedCategoryIds });
+        return RedirectToAction(nameof(Index), new
+        {
+            categoriaIds = selectedCategoryIds,
+            dataInicio = dataInicio?.ToString("yyyy-MM-dd"),
+            dataFim = dataFim?.ToString("yyyy-MM-dd")
+        });
     }
 
     public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
@@ -267,6 +306,9 @@ public sealed class NotesController : Controller
             Titulo = model.Titulo,
             Descricao = model.Descricao,
             Prioridade = model.Prioridade,
+            DataEvento = model.DataEvento,
+            HoraEvento = model.HoraEvento,
+            AvisoMinutosAntes = model.AvisoMinutosAntes,
             CategoriaIds = model.CategoriaIds.Distinct().ToList(),
             Checklist = model.UsarChecklist
                 ? model.Checklist

@@ -12,6 +12,12 @@ public sealed class Note
 
     public NotePriority Prioridade { get; set; } = NotePriority.Media;
 
+    public DateOnly? DataEvento { get; set; }
+
+    public TimeOnly? HoraEvento { get; set; }
+
+    public int? AvisoMinutosAntes { get; set; }
+
     public DateTime CriadoEm { get; set; }
 
     public DateTime AtualizadoEm { get; set; }

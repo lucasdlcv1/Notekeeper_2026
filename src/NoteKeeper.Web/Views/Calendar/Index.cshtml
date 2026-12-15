@@ -1,0 +1,97 @@
+@model CalendarViewModel
+@{
+    ViewData["Title"] = "Calendário";
+    string mesAtual = ViewData["MesAtual"] as string ?? string.Empty;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+    <div>
+        <h1 class="h3 mb-1">Calendário</h1>
+        <p class="text-muted mb-0">@mesAtual</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-sm btn-outline-secondary"
+           asp-action="Index"
+           asp-route-ano="@Model.AnoAnterior"
+           asp-route-mes="@Model.MesAnterior"
+           aria-label="Mês anterior">
+            <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-arrow-left"></use></svg>
+            Anterior
+        </a>
+        <a class="btn btn-sm btn-outline-secondary"
+           asp-action="Index"
+           asp-route-ano="@DateTime.Today.Year"
+           asp-route-mes="@DateTime.Today.Month">
+            Mês atual
+        </a>
+        <a class="btn btn-sm btn-outline-secondary"
+           asp-action="Index"
+           asp-route-ano="@Model.AnoProximo"
+           asp-route-mes="@Model.MesProximo"
+           aria-label="Próximo mês">
+            Próximo
+            <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-arrow-right"></use></svg>
+        </a>
+    </div>
+</div>
+
+@if (Model.EhMesAtual)
+{
+    <p class="text-muted small mb-3">Você está visualizando o mês atual.</p>
+}
+
+<div class="calendar-scroll">
+    <table class="calendar-grid" role="grid" aria-label="Calendário mensal de notas">
+        <thead>
+            <tr>
+                <th scope="col">Seg</th>
+                <th scope="col">Ter</th>
+                <th scope="col">Qua</th>
+                <th scope="col">Qui</th>
+                <th scope="col">Sex</th>
+                <th scope="col">Sáb</th>
+                <th scope="col">Dom</th>
+            </tr>
+        </thead>
+        <tbody>
+            @for (int semana = 0; semana < Model.Dias.Count / 7; semana++)
+            {
+                <tr>
+                    @foreach (CalendarDayViewModel dia in Model.Dias.Skip(semana * 7).Take(7))
+                    {
+                        string diaFormatado = dia.Data.ToString("dd/MM/yyyy");
+                        <td class="calendar-day @(dia.DoMes ? "" : "is-outside") @(dia.EhHoje ? "is-today" : "")">
+                            <a class="calendar-day-link"
+                               asp-controller="Notes"
+                               asp-action="Index"
+                               asp-route-dataInicio="@dia.Data.ToString("yyyy-MM-dd")"
+                               asp-route-dataFim="@dia.Data.ToString("yyyy-MM-dd")"
+                               aria-label="Ver notas de @diaFormatado">
+                                @dia.Data.Day
+                            </a>
+
+                            @if (dia.Notas.Count > 0)
+                            {
+                                <ul class="calendar-notes list-unstyled mb-0">
+                                    @foreach (CalendarNoteViewModel nota in dia.Notas)
+                                    {
+                                        <li>
+                                            <a class="calendar-note @nota.Prioridade.ToCalendarCssClass()"
+                                               asp-controller="Notes"
+                                               asp-action="Edit"
+                                               asp-route-id="@nota.Id"
+                                               title="@nota.Titulo.ToDisplayTitle() — @nota.HoraFormatada">
+                                                <span class="calendar-note-hora">@nota.HoraFormatada</span>
+                                                <span class="calendar-note-titulo">@nota.Titulo.ToDisplayTitle()</span>
+                                            </a>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        </td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

@@ -25,6 +25,14 @@ public sealed class NoteConfiguration : IEntityTypeConfiguration<Note>
             .HasMaxLength(20)
             .IsRequired();
 
+        builder.Property(note => note.DataEvento)
+            .HasColumnType("date");
+
+        builder.Property(note => note.HoraEvento)
+            .HasColumnType("time(0)");
+
+        builder.Property(note => note.AvisoMinutosAntes);
+
         builder.Property(note => note.CriadoEm)
             .IsRequired();
 
@@ -38,6 +46,9 @@ public sealed class NoteConfiguration : IEntityTypeConfiguration<Note>
         builder.HasIndex(note => new { note.IsDeleted, note.CriadoEm })
             .HasDatabaseName("IX_Notes_IsDeleted_CriadoEm")
             .IsDescending(false, true);
+
+        builder.HasIndex(note => new { note.IsDeleted, note.DataEvento })
+            .HasDatabaseName("IX_Notes_IsDeleted_DataEvento");
 
         builder.HasQueryFilter(note => !note.IsDeleted);
 

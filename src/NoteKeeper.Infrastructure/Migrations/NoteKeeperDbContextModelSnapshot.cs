@@ -62,13 +62,22 @@ namespace NoteKeeper.Infrastructure.Migrations
                     b.Property<DateTime>("AtualizadoEm")
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("AvisoMinutosAntes")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("CriadoEm")
                         .HasColumnType("datetime2");
+
+                    b.Property<DateOnly?>("DataEvento")
+                        .HasColumnType("date");
 
                     b.Property<string>("Descricao")
                         .HasMaxLength(4000)
                         .HasColumnType("nvarchar(4000)")
                         .UseCollation("SQL_Latin1_General_CP1_CI_AS");
+
+                    b.Property<TimeOnly?>("HoraEvento")
+                        .HasColumnType("time(0)");
 
                     b.Property<bool>("IsDeleted")
                         .ValueGeneratedOnAdd()
@@ -90,6 +99,9 @@ namespace NoteKeeper.Infrastructure.Migrations
                     b.HasIndex("IsDeleted", "CriadoEm")
                         .IsDescending(false, true)
                         .HasDatabaseName("IX_Notes_IsDeleted_CriadoEm");
+
+                    b.HasIndex("IsDeleted", "DataEvento")
+                        .HasDatabaseName("IX_Notes_IsDeleted_DataEvento");
 
                     b.ToTable("Notes", (string)null);
                 });

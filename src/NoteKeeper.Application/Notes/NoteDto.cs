@@ -11,4 +11,7 @@ public sealed record NoteDto(
     DateTime CriadoEm,
     DateTime AtualizadoEm,
     IReadOnlyList<CategoryDto> Categorias,
-    IReadOnlyList<ChecklistItemDto> Checklist);
+    IReadOnlyList<ChecklistItemDto> Checklist,
+    DateOnly? DataEvento,
+    TimeOnly? HoraEvento,
+    int? AvisoMinutosAntes);

@@ -1,0 +1,10 @@
+@model IReadOnlyList<ReminderViewModel>
+@using System.Text.Json
+@using NoteKeeper.Web.Models.Reminders
+@{
+    string remindersJson = JsonSerializer.Serialize(
+        Model,
+        new JsonSerializerOptions(JsonSerializerDefaults.Web));
+}
+<script type="application/json" id="reminders-data">@Html.Raw(remindersJson)</script>
+<div id="page-reminders" class="page-reminders" aria-live="assertive"></div>

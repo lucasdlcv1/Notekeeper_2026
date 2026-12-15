@@ -16,6 +16,8 @@ public sealed class NoteRepository : INoteRepository
 
     public async Task<IReadOnlyList<Note>> GetAllAsync(
         IReadOnlyCollection<int>? categoriaIds = null,
+        DateOnly? dataInicio = null,
+        DateOnly? dataFim = null,
         CancellationToken cancellationToken = default)
     {
         IQueryable<Note> query = _dbContext.Notes
@@ -32,9 +34,37 @@ public sealed class NoteRepository : INoteRepository
                 note.Categorias.Any(categoria => ids.Contains(categoria.Id)));
         }
 
+        if (dataInicio.HasValue)
+        {
+            DateOnly inicio = dataInicio.Value;
+            query = query.Where(note =>
+                note.DataEvento.HasValue && note.DataEvento.Value >= inicio);
+        }
+
+        if (dataFim.HasValue)
+        {
+            DateOnly fim = dataFim.Value;
+            query = query.Where(note =>
+                note.DataEvento.HasValue && note.DataEvento.Value <= fim);
+        }
+
         return await query
             .OrderByDescending(note => note.CriadoEm)
             .ThenByDescending(note => note.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Note>> GetWithReminderAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Notes
+            .AsNoTracking()
+            .Where(note =>
+                note.DataEvento.HasValue &&
+                note.AvisoMinutosAntes.HasValue)
+            .OrderBy(note => note.DataEvento)
+            .ThenBy(note => note.HoraEvento)
+            .ThenBy(note => note.Id)
             .ToListAsync(cancellationToken);
     }
 

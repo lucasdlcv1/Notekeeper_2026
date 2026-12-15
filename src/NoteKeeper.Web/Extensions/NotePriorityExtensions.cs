@@ -27,4 +27,12 @@ public static class NotePriorityExtensions
         NotePriority.Alta => "postit-alta",
         _ => "postit-media"
     };
+
+    public static string ToCalendarCssClass(this NotePriority prioridade) => prioridade switch
+    {
+        NotePriority.Baixa => "calendar-note-baixa",
+        NotePriority.Media => "calendar-note-media",
+        NotePriority.Alta => "calendar-note-alta",
+        _ => "calendar-note-media"
+    };
 }

@@ -1,6 +1,6 @@
 # NoteKeeper — Documento Técnico
 
-**Status:** decisões consolidadas; Fases 0–5 concluídas; Fase 6 pendente
+**Status:** decisões consolidadas; Fases 0–5 concluídas; Fase de features adicionais implementada e validada manualmente; Fases 6 e 7 adiadas
 **Última atualização:** 14/12/2026
 **Documento de produto:** [prd.md](./prd.md)
 
@@ -12,7 +12,7 @@ Este documento centraliza as decisões técnicas do NoteKeeper: stack, arquitetu
 
 NoteKeeper é uma aplicação web pessoal, de usuário único, para notas com título, descrição e prioridade, organizadas por categorias com relacionamento muitos-para-muitos. O MVP tem CRUD de notas e categorias e filtro de notas por uma ou mais categorias, com semântica **OU**.
 
-As Fases 0 a 5 estão implementadas: solução, projetos, domínio, schema inicial, fluxo de categorias, núcleo/persistência de notas, interface com filtro OU, seed idempotente, inicialização automática em Development, post-its com descrição, checklist opcional com percentual e tema automático/manual. A próxima etapa é a Fase 6 (homologação e aceite). As decisões abaixo orientam as próximas fases e devem ser revisadas caso o produto mude.
+As Fases 0 a 5 estão implementadas: solução, projetos, domínio, schema inicial, fluxo de categorias, núcleo/persistência de notas, interface com filtro OU, seed idempotente, inicialização automática em Development, post-its com descrição, checklist opcional com percentual e tema automático/manual. A **Fase de features adicionais** (Agenda, calendário e notificações) foi implementada e validada manualmente; as Fases 6 (homologação e aceite) e 7 (evolução pós-MVP) ficam adiadas até sua conclusão. As decisões abaixo orientam as próximas fases e devem ser revisadas caso o produto mude.
 
 ## 2. Restrições e premissas técnicas
 
@@ -27,7 +27,8 @@ As Fases 0 a 5 estão implementadas: solução, projetos, domínio, schema inici
 | Usuário | Único, sem login ou permissões. |
 | Testes | Sem testes automatizados nesta entrega; validação manual por checklist. |
 | Interface | Português do Brasil. |
-| Escopo | Somente filtro por categoria; sem busca, paginação ou ordenação configurável. |
+| Escopo | Filtro por categoria e por data de evento; sem busca textual, paginação ou ordenação configurável. |
+| Agenda | Data/horário local do evento opcionais, um evento por nota, sem recorrência; notificações apenas com a aplicação aberta. |
 | Banco | Um único banco local; sem multi-tenancy. |
 | Versões | Não usar EF Core 11 (exige .NET 11); manter a linha 10.x compatível com o SDK. |
 
@@ -53,7 +54,10 @@ As Fases 0 a 5 estão implementadas: solução, projetos, domínio, schema inici
 | Filtro | OU (qualquer categoria) | A nota aparece se tiver ao menos uma categoria selecionada; sem seleção, todas são exibidas. |
 | Exclusão de categoria | Desvincular das notas | `ON DELETE CASCADE` apenas na tabela de vínculo; notas nunca são apagadas em cascata. |
 | Título de categoria | Único, ignorando caixa | Título aparado, validação amigável na Application e índice único no banco. |
-| Escopo extra | Somente filtro por categoria | Sem busca, ordenação configurável ou paginação nesta entrega. |
+| Escopo extra | Filtro por categoria e data | Sem busca textual, ordenação configurável ou paginação nesta entrega. |
+| Evento da nota | `DateOnly?` + `TimeOnly?` locais | O evento é uma data/horário de calendário local; `TimeOnly` nulo representa dia inteiro e evita deslocamento de dia por fuso. |
+| Calendário | Grade mensal server-rendered | Sem biblioteca externa; semana começa na segunda-feira e a navegação usa parâmetros de ano/mês na URL. |
+| Notificações | Web Notifications API + `site.js` | Avisos enquanto a aplicação estiver aberta, com deduplicação em `localStorage` e fallback na página; sem Web Push nesta fase. |
 | Validação | FluentValidation na Application | Regras independentes da UI e reutilizáveis; a Web traduz falhas para o `ModelState`. |
 | Testes | Sem testes automatizados nesta entrega | Dívida técnica registrada; a entrega será validada pelo checklist manual. |
 | Seed | Categorias e notas de exemplo | Facilita demonstrar o filtro desde a primeira execução; idempotente, sem checklists e restrito a Development. |
@@ -95,7 +99,7 @@ flowchart TD
 | Domain | Entidades `Note`, `Category` e `NoteChecklistItem`, enum `NotePriority`, invariantes básicas. Sem EF Core, ASP.NET ou FluentValidation. |
 | Application | Serviços de caso de uso (`NoteService`, `CategoryService`), DTOs, validadores FluentValidation, interfaces `INoteRepository` e `ICategoryRepository`. |
 | Infrastructure | `NoteKeeperDbContext`, configurações de entidade, entidade de vínculo `NoteCategory`, repositórios concretos, migrations, seeder e inicializador de banco. |
-| Web | Controllers, view models, views Razor, layout, CSS/JS, filtro de categorias, post-its, checklist, tema, confirmações de exclusão e composição de dependências. |
+| Web | Controllers, view models, views Razor, layout, CSS/JS, filtro de categorias e datas, post-its, checklist, tema, calendário mensal, avisos de notificação, confirmações de exclusão e composição de dependências. |
 
 ### 4.3 Estrutura de pastas prevista
 
@@ -129,9 +133,10 @@ Notekeeper_2026/
 │  │  ├─ Repositories/
 │  │  └─ Migrations/
 │  └─ NoteKeeper.Web/
-│     ├─ Controllers/
-│     ├─ Models/
-│     ├─ Views/
+│     ├─ Controllers/ (Notes, Categories, Calendar, Home)
+│     ├─ Models/ (Notes, Categories, Calendar)
+│     ├─ ViewComponents/ (_Reminders)
+│     ├─ Views/ (Notes, Categories, Calendar, Shared)
 │     └─ wwwroot/
 └─ docs/
 ```
@@ -160,6 +165,9 @@ Navegador → Controller (Web) → Service (Application) → Validator (FluentVa
 | `Titulo` | `nvarchar(120)` | Opcional; exibido como "(Sem título)" quando vazio. |
 | `Descricao` | `nvarchar(4000)` | Opcional. |
 | `Prioridade` | `nvarchar(20)` | Enum convertido para texto; `Baixa`, `Media` ou `Alta`. |
+| `DataEvento` | `date` | Opcional; dia do calendário local do evento. Nulo = nota sem evento. |
+| `HoraEvento` | `time(0)` | Opcional; horário local do evento. Nulo com `DataEvento` preenchido = dia inteiro. |
+| `AvisoMinutosAntes` | `int` | Opcional; nulo = sem notificação. Valores permitidos: 5, 15, 30, 60 ou 1440. Exige `DataEvento`. |
 | `CriadoEm` | `datetime2` | UTC, automático. |
 | `AtualizadoEm` | `datetime2` | UTC, automático a cada alteração. |
 | `IsDeleted` | `bit` | `false` por padrão; filtro global de consulta. |
@@ -204,6 +212,9 @@ erDiagram
         string Titulo
         string Descricao
         string Prioridade
+        date DataEvento
+        time HoraEvento
+        int AvisoMinutosAntes
         datetime CriadoEm
         datetime AtualizadoEm
         bool IsDeleted
@@ -234,6 +245,7 @@ erDiagram
 
 - `IX_Categories_Titulo` — único, aproveitando collation case-insensitive do SQL Server.
 - `IX_Notes_IsDeleted_CriadoEm` — apoia a listagem padrão (ativas, mais recentes primeiro).
+- `IX_Notes_IsDeleted_DataEvento` — apoia o filtro por período e a consulta mensal do calendário, ignorando notas sem evento.
 - `IX_NoteCategories_CategoryId` — apoia o filtro por categoria.
 - `IX_NoteChecklistItems_NoteId_Ordem` — apoia a leitura ordenada do checklist de cada nota.
 
@@ -279,7 +291,7 @@ erDiagram
 
 - Validadores ficam na Application e são executados pelos serviços de caso de uso.
 - Regras previstas:
-  - Nota: título até 120 caracteres; descrição até 4.000; prioridade deve ser um valor válido do enum; checklist com até 50 itens, cada um até 200 caracteres.
+  - Nota: título até 120 caracteres; descrição até 4.000; prioridade deve ser um valor válido do enum; checklist com até 50 itens, cada um até 200 caracteres; horário de evento exige data de evento; antecedência de notificação exige evento e deve estar entre 5, 15, 30, 60 ou 1.440 minutos; filtro por data não aceita data inicial posterior à final.
   - Categoria: título obrigatório, até 60 caracteres, sem duplicidade case-insensitive.
 - Falhas geram `AppValidationException`; a Web adiciona as mensagens ao `ModelState` e devolve o formulário preservando os dados digitados.
 - O `asp-validation-summary` exibe erros que não correspondem a um campo específico, como categorias inexistentes.
@@ -289,19 +301,21 @@ erDiagram
 - Executado apenas em Development e somente quando não há notas nem categorias cadastradas (idempotente).
 - Categorias: Trabalho, Pessoal e Estudos.
 - Notas: seis exemplos com descrições, cobrindo as três prioridades, notas sem categoria, com uma categoria e com múltiplas categorias — o suficiente para demonstrar o filtro OU.
-- Nenhuma nota de exemplo possui checklist.
+- Nenhuma nota de exemplo possui checklist, evento ou notificação.
 - O seed não cria notas excluídas nem altera dados de um banco já populado.
 
 ### 6.7 Datas e ordenação
 
-- Persistência em UTC; conversão para o fuso local apenas na exibição.
+- `CriadoEm` e `AtualizadoEm` são persistidos em UTC e convertidos para o fuso local apenas na exibição.
+- `DataEvento` e `HoraEvento` representam data/horário de calendário local e não passam por conversão de fuso; são persistidos como `date` e `time(0)`.
 - `AtualizadoEm` é renovado em edições, na exclusão lógica e em toggles de checklist.
-- A lista de notas é ordenada por `CriadoEm` decrescente.
+- A lista de notas é ordenada por `CriadoEm` decrescente; o filtro por data não altera a ordenação.
 
 ### 6.8 Migrations e inicialização
 
 - A migration `InitialCreate` cria `Notes`, `Categories`, `NoteCategories`, índices e FKs.
 - A migration `AddNoteChecklistItems` cria `NoteChecklistItems` com FK em cascata e índice `(NoteId, Ordem)`, sem alterar colunas existentes de `Notes`.
+- A migration `AddNoteEvent` (prevista para a Fase de features adicionais) adiciona as colunas opcionais `DataEvento`, `HoraEvento` e `AvisoMinutosAntes` em `Notes` e o índice `(IsDeleted, DataEvento)`; notas existentes permanecem sem evento e sem notificação.
 - O `appsettings.json` do projeto Web traz a string padrão de LocalDB (sem segredo); na máquina de desenvolvimento, a string real do SQL Server 2022 em Docker é fornecida por user secrets (`ConnectionStrings:DefaultConnection`).
 - Em Development, a aplicação aplica migrations pendentes e executa o seed na inicialização (`DatabaseInitializer`), antes de disponibilizar o pipeline.
 - Em produção, migrations devem ser aplicadas explicitamente no deploy; o seed não roda.
@@ -322,13 +336,26 @@ erDiagram
 - A listagem renderiza post-its responsivos com título (ou "(Sem título)"), descrição com quebras de linha preservadas e sem truncamento, prioridade, categorias, data local e ações com ícones.
 - Cores dos post-its por prioridade: Baixa = verde-menta, Média = amarelo, Alta = coral; variáveis CSS próprias garantem contraste nos temas claro e escuro.
 - Os ícones das ações vêm de um sprite SVG local (`_IconSprite.cshtml`) referenciado por `<use>`, com `currentColor` e rótulos acessíveis. Editar, excluir e alternar tema são botões somente de ícone com `aria-label` e `title`; no desktop com mouse, editar/excluir têm opacidade zero até hover ou `focus-within` do post-it/linha, sem deslocar o layout. A regra só vale para `min-width: 768px` com `hover: hover` e `pointer: fine`, então telas pequenas e dispositivos sem hover mantêm as ações sempre visíveis.
-- O filtro de categorias é um painel compacto com formulário GET e checkboxes `categoriaIds` (semântica OU). As opções são chips: ao marcar, o chip muda de cor, exibe marca de seleção e é fixado antes das demais. A busca em `site.js` filtra apenas categorias não selecionadas, ignorando caixa e acentos, e mostra aviso quando não há correspondência; categorias selecionadas permanecem visíveis e a seleção continua na URL.
+- O filtro de categorias é um painel compacto com formulário GET e checkboxes `categoriaIds` (semântica OU). As opções são chips: ao marcar, o chip muda de cor, exibe marca de seleção e é fixado antes das demais. A busca em `site.js` filtra apenas categorias não selecionadas, ignorando caixa e acentos, e mostra aviso quando não há correspondência; categorias selecionadas permanecem visíveis e a seleção continua na URL. Na página de notas, o painel de filtros é uma barra horizontal única e justificada no topo do container: título de categorias, busca, chips, botão-ícone de calendário e ação Limpar filtro na mesma linha (com quebra natural em telas estreitas), sem textos de ajuda (descrições) no painel. O servidor ordena as categorias com as selecionadas primeiro e as demais mais recentes primeiro (`CriadoEm` desc); o `site.js` oculta por largura (`is-capped`) as não selecionadas que não cabem, revelando-as quando a busca casa com o título. Com JavaScript, o botão Filtrar é ocultado e cada clique em categoria — ou o Aplicar do mini-calendário — envia o formulário GET automaticamente, preservando o texto de busca em `sessionStorage` para restauração após o envio.
 - O checklist é opcional e modelado por `NoteChecklistItem`; a existência de itens define se a nota possui checklist. `UsarChecklist` é apenas um controle de UI.
 - No formulário, ativar o checklist exibe o editor com inclusão, remoção, edição de itens e estado de conclusão; desativar avisa que os itens serão removidos ao salvar. O JavaScript de `site.js` reindexa as linhas; itens existentes continuam editáveis sem JavaScript.
 - Na edição, os itens são sincronizados por `Id`: itens existentes são atualizados, linhas novas (`Id = 0`) são criadas e itens ausentes são removidos. Itens em branco são descartados e a ordem segue a posição no formulário.
 - O percentual é calculado no servidor com arredondamento (`Round(100 × concluídos / total)`); sem itens, o post-it não exibe percentual nem barra.
 - Cada item do post-it é um formulário POST com token antifalsificação que alterna `Concluido`, renova `AtualizadoEm` e preserva os `categoriaIds` do filtro no redirecionamento. Nota ou item inexistente excluído responde `404`.
-- O tema usa `data-bs-theme` do Bootstrap 5.3.3 aplicado por script inline no `<head>` antes do CSS, evitando flash. O padrão é Sistema; o botão da navbar alterna `Sistema → Claro → Escuro` com persistência em `localStorage`. Mudanças de `prefers-color-scheme` são acompanhadas em tempo real no modo Sistema; sem armazenamento disponível, o fallback é o tema do sistema. O atributo `data-theme-preference` no `<html>` controla por CSS qual dos ícones do botão (Sistema, Claro ou Escuro) é exibido, sem piscar vários ícones no carregamento.
+- O tema usa `data-bs-theme` do Bootstrap 5.3.3 aplicado por script inline no `<head>` antes do CSS, evitando flash. O padrão é Sistema; o botão da navbar alterna `Sistema → Claro → Escuro` com persistência em `localStorage`. Mudanças de `prefers-color-scheme` são acompanhadas em tempo real no modo Sistema; sem armazenamento disponível, o fallback é o tema do sistema. O atributo `data-theme-preference` no `<html>` controla por CSS qual dos ícones do botão (Sistema, Claro ou Escuro) é exibido, sem piscar vários ícones no carregamento. Os ícones dos botões de tema e de notificações da navbar são ampliados para 1,25em por seletores de ID (`#theme-toggle .icon` e `#notification-toggle .icon`), sem alterar a regra global `.icon` (1em) nem os botões `.btn-icon` dos post-its.
+
+### 6.11 Agenda, calendário e notificações (Fase de features adicionais)
+
+- **Modelo do evento:** `DataEvento` (`DateOnly?`) e `HoraEvento` (`TimeOnly?`) representam data/horário local de calendário; `HoraEvento` nulo com `DataEvento` preenchido indica dia inteiro. `AvisoMinutosAntes` (`int?`) aceita 5, 15, 30, 60 ou 1.440; é limpo quando a data do evento é removida.
+- **Formulário:** a seção "Evento" tem data, horário opcional e select de antecedência. Sem data, horário e antecedência são desabilitados/limpos; sem horário, o formulário informa que o evento é de dia inteiro. Erros de validação preservam os valores digitados.
+- **Post-it:** quando há evento, exibe data e horário (ou "Dia inteiro") com ícone de calendário; notas sem evento permanecem como hoje.
+- **Filtro por data:** na interface, um botão apenas com ícone de calendário na linha do filtro de categorias abre um mini-calendário compacto para selecionar início e fim em um único calendário (inputs ocultos `dataInicio`/`dataFim`, intervalo destacado e botões Limpar/Aplicar); a listagem aceita `dataInicio` e `dataFim` inclusivos. Um único limite funciona como período aberto; limites iguais representam um dia específico; limites invertidos geram erro de validação. O filtro de categorias continua em OU e o período entra em E; a URL preserva ambos e o redirect do toggle de checklist repete `dataInicio`/`dataFim`. "Limpar filtro" remove categorias e datas. Com JavaScript, Aplicar no mini-calendário envia o formulário automaticamente (sem botão Filtrar). O botão-ícone do calendário usa altura mínima equivalente à dos botões `.btn-sm` com texto e oculta o rótulo vazio (`.periodo-label:empty`) para o ícone ficar centralizado quando não há período selecionado.
+- **Calendário mensal:** `CalendarController.Index(int? ano, int? mes)` renderiza uma grade server-rendered começando na segunda-feira, com navegação para mês anterior, próximo e atual. As notas ativas com evento no mês são agrupadas por `DataEvento` e exibidas em cada dia com horário (ou "Dia inteiro"), título com fallback "(Sem título)" e indicador de prioridade. Dias sem notas continuam clicáveis. Clicar no dia abre `/Notes?dataInicio=AAAA-MM-DD&dataFim=AAAA-MM-DD`; clicar em uma nota abre sua edição.
+- **Navegação:** o item "Calendário" entra na navbar com ícone próprio, entre Notas e Categorias. Meses são alterados por links GET, sem JavaScript obrigatório; o mês atual é o padrão quando `ano`/`mes` não são informados.
+- **Notificações enquanto a aplicação está aberta:** um `ViewComponent` no layout renderiza em JSON (script `application/json`, não endpoint público) as notas com evento e antecedência que ainda podem gerar aviso. O botão de sino na navbar solicita permissão do navegador, persiste a preferência em `localStorage` e informa os estados não suportado/negado.
+- **Agendamento no cliente:** `site.js` verifica os avisos pendentes ao carregar e em intervalo curto. O horário do aviso é `DataEvento + (HoraEvento ?? 09:00) - AvisoMinutosAntes`, no fuso local do navegador. O mesmo aviso é identificado por nota, data, horário e antecedência e registrado em `localStorage` para não repetir; editar qualquer um desses campos gera nova chave e reagenda.
+- **Fallback e histórico:** se a permissão do navegador não estiver disponível ou tiver sido negada, o aviso aparece como alerta fixo na página, no canto inferior esquerdo (`position: fixed`), com `role="alert"` e botão de dispensar. Avisos vencidos há mais de 24 horas não são exibidos retroativamente. Clicar na notificação do navegador foca a janela e abre a nota ou a listagem filtrada do dia.
+- **Fora do escopo:** Web Push com aba fechada, service worker, recorrência, múltiplos eventos por nota, fuso por evento, calendários externos e envio de e-mail/SMS.
 
 ## 7. Riscos e pontos de atenção técnicos
 
@@ -351,6 +378,13 @@ erDiagram
 | Flash de tema no carregamento | Interface pisca no tema oposto | Script inline no `<head>` antes do CSS. |
 | `localStorage` indisponível | Preferência manual não persiste | Fallback para o tema do sistema. |
 | Contraste no tema escuro | Cores fixas deixam componentes ilegíveis | Usar variáveis do Bootstrap e variáveis próprias dos post-its; validar visualmente nos dois temas. |
+| Notificação só com a aplicação aberta | Aba fechada ou suspensa não gera aviso | Documentar o comportamento; Web Push fica no roadmap futuro. |
+| Permissão de notificação negada ou indisponível | Usuário não recebe notificação do navegador | Fallback de alerta na página e estado visível no botão de notificações. |
+| Deduplicação em `localStorage` | Limpar o armazenamento ou trocar de navegador pode repetir avisos | Aceito no MVP local; chave inclui nota, data, horário e antecedência. |
+| Evento de dia inteiro sem hora | Referência de horário precisa ser previsível | Adotar 09:00 locais como referência do aviso e exibir essa regra no formulário. |
+| Data/horário local do evento | Fuso diferente do local de cadastro não é suportado | Documentar que o evento pertence ao calendário local do usuário único. |
+| Grade mensal em telas pequenas | Células ficam apertadas com muitas notas | Layout compacto com rolagem/empilhamento e truncamento visual apenas no calendário, mantendo o título completo na listagem. |
+| ViewComponent de lembretes em todas as páginas | Consulta adicional por requisição | Consultar apenas notas ativas com `DataEvento` e `AvisoMinutosAntes` preenchidos, apoiada pelo índice `(IsDeleted, DataEvento)`. |
 
 ## 8. Roadmap de implementação em fases
 
@@ -372,8 +406,9 @@ erDiagram
 | 3 | Notas: núcleo e persistência | 2 |
 | 4 | Notas: interface e filtro | 3 |
 | 5 | Seed, integração e polimento | 4 |
-| 6 | Homologação e aceite | 5 |
-| 7 | Evolução pós-MVP | 6 |
+| Adicional | Agenda, calendário e notificações | 5 |
+| 6 | Homologação e aceite (adiada) | Fase adicional |
+| 7 | Evolução pós-MVP (adiada) | 6 |
 
 ### 8.3 Fase 0 — Preparação da solução
 
@@ -490,7 +525,37 @@ erDiagram
 
 **Dependência:** Fase 4.
 
-### 8.9 Fase 6 — Homologação e aceite
+### 8.9 Fase de features adicionais — Agenda, calendário e notificações
+
+**Status:** implementada em 14/12/2026 e validada manualmente (build limpo; checklist de evento, filtro por data, calendário e notificações executado via HTTP e navegador).
+
+**Objetivo:** agregar agenda às notas, com data/horário de evento, filtro por data, calendário mensal e notificações no navegador enquanto a aplicação estiver aberta.
+
+**Entregáveis:**
+- Campos `DataEvento`, `HoraEvento` e `AvisoMinutosAntes` em `Note`, configuração EF e migration `AddNoteEvent` com índice `(IsDeleted, DataEvento)`.
+- DTO/input/validações e mapeamento dos campos de evento e antecedência; consulta de notas por período e por mês.
+- Formulário com seção "Evento" (data, horário opcional e antecedência), exibição do evento nos post-its e preservação dos dados em erro de validação.
+- Filtro de notas por dia específico ou período inclusivo, combinado com categorias e preservado na URL e no toggle de checklist.
+- Aba superior **Calendário** com grade mensal a partir de segunda-feira, navegação entre meses e clique no dia abrindo Notas filtradas.
+- Botão de notificações na navbar, permissão do navegador, agendador em `site.js`, deduplicação em `localStorage`, aviso visual na página como fallback e abertura da nota ao clicar na notificação.
+- Atualização de PRD, TDD, README, specs OpenSpec e checklist manual.
+
+**Decisões confirmadas:**
+- Nome: Fase de features adicionais; Fases 6 e 7 adiadas.
+- Evento com data opcional e horário opcional; sem horário = dia inteiro; evento único, sem recorrência.
+- Filtro por dia único e intervalo inclusivo, combinado com categorias (OU) em E com a data.
+- Clique no dia do calendário abre a listagem de notas filtrada por aquele dia; semana começa na segunda-feira.
+- Notificações no navegador enquanto a aplicação estiver aberta, com fallback na página; sem Web Push nesta fase.
+- Antecedência por nota com opções fixas: sem notificação, 5, 15, 30 min, 1 h ou 1 dia.
+- Eventos de dia inteiro usam 09:00 locais como referência do aviso.
+
+**Critério de conclusão:** build limpo, migration aplicada em Development, cenários de evento, filtro por data, calendário e notificação validados manualmente, sem API pública, SPA ou testes automatizados nesta fase.
+
+**Dependência:** Fase 5.
+
+### 8.10 Fase 6 — Homologação e aceite (adiada)
+
+**Status:** adiada até a conclusão da Fase de features adicionais.
 
 **Objetivo:** validar o MVP contra os critérios de produto e técnicos.
 
@@ -502,9 +567,11 @@ erDiagram
 
 **Critério de conclusão:** todos os critérios de aceite estão marcados e não há defeito bloqueante conhecido.
 
-**Dependência:** Fase 5.
+**Dependência:** Fase de features adicionais.
 
-### 8.10 Fase 7 — Evolução pós-MVP
+### 8.11 Fase 7 — Evolução pós-MVP (adiada)
+
+**Status:** adiada após a Fase 6.
 
 **Objetivo:** reduzir dívida técnica e evoluir o produto em incrementos independentes.
 
@@ -536,6 +603,10 @@ erDiagram
 - [ ] Checklist opcional com percentual e toggle em POST antifalsificado.
 - [ ] Post-its com descrição e cores por prioridade legíveis nos dois temas.
 - [ ] Tema automático pelo sistema com alternância manual persistente.
+- [ ] Evento opcional com data/horário local, dia inteiro e antecedência válida, sem recorrência.
+- [ ] Filtro por data única ou intervalo, combinado com categorias e preservado na URL e no toggle.
+- [ ] Calendário mensal server-rendered, começando na segunda-feira, com clique no dia abrindo Notas filtradas.
+- [ ] Notificação no navegador com a aplicação aberta, sem duplicidade, e fallback visual na página.
 - [ ] Connection string local sem segredos versionados.
 - [ ] Checklist manual concluído.
 
@@ -569,7 +640,19 @@ Como esta entrega não terá testes automatizados, executar antes de considerar 
 24. Confirmar que o tema segue o sistema por padrão, que o botão alterna `Sistema → Claro → Escuro` e mantém a escolha após recarregar/navegar, e que a interface acompanha mudanças de `prefers-color-scheme` no modo Sistema.
 25. Revisar contraste e legibilidade de notas, post-its, categorias, formulários, alertas e estados vazios nos temas claro e escuro.
 26. Em banco vazio e Development, confirmar que a aplicação aplica migrations e cria as categorias e notas de exemplo sem checklists; reiniciar e confirmar que não há duplicatas. Confirmar que, com banco já populado, o seed não altera dados e que fora de Development não roda.
+27. Criar nota apenas com data de evento, sem horário, e confirmar que ela é exibida como dia inteiro na listagem e no calendário.
+28. Criar nota com data e horário, editar o evento e confirmar que o post-it, o calendário e o aviso refletem os novos valores.
+29. Tentar salvar horário sem data, antecedência sem evento e data inicial posterior à final; confirmar mensagens e preservação dos dados digitados.
+30. Filtrar por um dia específico, por um intervalo e combinando com categorias; confirmar a semântica OU das categorias, E com a data, e a URL com os parâmetros.
+31. Alternar um item de checklist com filtro de categoria e data aplicados; confirmar que ambos continuam aplicados após o redirect.
+32. Limpar o filtro e confirmar que categorias e datas são removidas e a lista completa volta.
+33. Abrir a aba Calendário, navegar entre meses, confirmar a semana começando na segunda-feira, notas nos dias corretos e ausência de notas sem evento ou excluídas; clicar em um dia e confirmar a listagem filtrada.
+34. Com a permissão de notificação concedida, configurar uma antecedência e confirmar um único aviso do navegador; recarregar/aguardar e confirmar que o mesmo aviso não se repete.
+35. Negar ou remover a permissão de notificação e confirmar o aviso visual na página, com possibilidade de dispensar.
+36. Alterar data, horário ou antecedência de uma nota e confirmar que o aviso é reagendado; remover a data e confirmar que não há novo aviso.
+37. Confirmar que eventos de dia inteiro usam 09:00 locais como referência do aviso e que avisos vencidos há mais de 24 horas não aparecem retroativamente.
+38. Validar o calendário, o filtro de datas e os avisos nos temas claro e escuro e em janelas pequenas.
 
 ## 11. Próximo passo
 
-Fases 0 a 5 concluídas com build limpo, migration de checklist aplicada, seed idempotente, startup automático em Development, post-its, checklist opcional, tema automático/manual e documentação atualizada. Próximo passo: Fase 6 — Homologação e aceite.
+Fases 0 a 5 concluídas com build limpo, migration de checklist aplicada, seed idempotente, startup automático em Development, post-its, checklist opcional, tema automático/manual e documentação atualizada. A **Fase de features adicionais** foi implementada e validada manualmente. Próximo passo quando retomado: Fase 6 — Homologação e aceite; a Fase 7 permanece adiada após ela.

@@ -1,4 +1,7 @@
-﻿<!DOCTYPE html>
+﻿@{
+    string controllerAtual = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
+}
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
     <meta charset="utf-8" />
@@ -46,19 +49,45 @@
                 <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
                     <ul class="navbar-nav flex-grow-1">
                         <li class="nav-item">
-                            <a class="nav-link" asp-area="" asp-controller="Notes" asp-action="Index">
+                            <a class="nav-link @(controllerAtual == "Notes" ? "active" : "")"
+                               asp-area=""
+                               asp-controller="Notes"
+                               asp-action="Index"
+                               aria-current="@(controllerAtual == "Notes" ? "page" : null)">
                                 <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-journal"></use></svg>
                                 Notas
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link" asp-area="" asp-controller="Categories" asp-action="Index">
+                            <a class="nav-link @(controllerAtual == "Calendar" ? "active" : "")"
+                               asp-area=""
+                               asp-controller="Calendar"
+                               asp-action="Index"
+                               aria-current="@(controllerAtual == "Calendar" ? "page" : null)">
+                                <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-calendar"></use></svg>
+                                Calendário
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link @(controllerAtual == "Categories" ? "active" : "")"
+                               asp-area=""
+                               asp-controller="Categories"
+                               asp-action="Index"
+                               aria-current="@(controllerAtual == "Categories" ? "page" : null)">
                                 <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-tag"></use></svg>
                                 Categorias
                             </a>
                         </li>
                     </ul>
-                    <div class="d-flex align-items-center mt-2 mt-sm-0">
+                    <div class="d-flex align-items-center gap-2 mt-2 mt-sm-0">
+                        <button type="button"
+                                id="notification-toggle"
+                                class="btn btn-sm btn-icon btn-outline-secondary notification-toggle"
+                                aria-label="Notificações desativadas. Clique para ativar."
+                                title="Notificações desativadas">
+                            <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-bell"></use></svg>
+                        </button>
+                        <span id="notification-feedback" class="visually-hidden" role="status" aria-live="polite"></span>
                         <button type="button"
                                 id="theme-toggle"
                                 class="btn btn-sm btn-icon btn-outline-secondary theme-toggle"
@@ -74,6 +103,7 @@
         </nav>
     </header>
     <div class="container">
+        @await Component.InvokeAsync("Reminders")
         <partial name="_Alerts" />
         <main role="main" class="pb-3">
             @RenderBody()

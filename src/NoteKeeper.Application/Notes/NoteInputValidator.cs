@@ -18,6 +18,21 @@ public sealed class NoteInputValidator : AbstractValidator<NoteInput>
             .IsInEnum()
             .WithMessage("A prioridade da nota é inválida.");
 
+        RuleFor(input => input.HoraEvento)
+            .Null()
+            .When(input => !input.DataEvento.HasValue)
+            .WithMessage("Informe uma data de evento para definir o horário.");
+
+        RuleFor(input => input.AvisoMinutosAntes)
+            .Null()
+            .When(input => !input.DataEvento.HasValue)
+            .WithMessage("Informe uma data de evento para configurar a notificação.");
+
+        RuleFor(input => input.AvisoMinutosAntes)
+            .Must(minutos => minutos is null or 5 or 15 or 30 or 60 or 1440)
+            .When(input => input.DataEvento.HasValue)
+            .WithMessage("A antecedência de notificação é inválida.");
+
         RuleFor(input => input.Checklist)
             .Must(checklist => checklist is null || checklist.Count <= 50)
             .WithMessage("Uma nota pode ter no máximo 50 itens de checklist.");

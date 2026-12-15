@@ -9,7 +9,10 @@ public sealed record NoteListItemViewModel(
     NotePriority Prioridade,
     DateTime CriadoEm,
     IReadOnlyList<CategoryOptionViewModel> Categorias,
-    IReadOnlyList<ChecklistItemViewModel> Checklist)
+    IReadOnlyList<ChecklistItemViewModel> Checklist,
+    DateOnly? DataEvento,
+    TimeOnly? HoraEvento,
+    int? AvisoMinutosAntes)
 {
     public int TotalItens => Checklist.Count;
 
@@ -22,4 +25,12 @@ public sealed record NoteListItemViewModel(
             MidpointRounding.AwayFromZero);
 
     public bool TemChecklist => TotalItens > 0;
+
+    public bool TemEvento => DataEvento.HasValue;
+
+    public string EventoDataFormatada => DataEvento?.ToString("dd/MM/yyyy") ?? string.Empty;
+
+    public string EventoHoraFormatada => HoraEvento.HasValue
+        ? HoraEvento.Value.ToString("HH:mm")
+        : "Dia inteiro";
 }
