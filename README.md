@@ -112,7 +112,7 @@ Notekeeper_2026/
 - O banco `NoteKeeperDb` é criado pela migration `InitialCreate` da Fase 1.
 - A migration `AddNoteChecklistItems` da Fase 5 cria a tabela `NoteChecklistItems`, com FK em cascata para `Notes` e índice por `(NoteId, Ordem)`, sem alterar as colunas existentes de `Notes`.
 - A migration `AddNoteEvent` adiciona `DataEvento` (`date`), `HoraEvento` (`time(0)`) e `AvisoMinutosAntes` (`int`) opcionais em `Notes`, além do índice `(IsDeleted, DataEvento)`. Notas existentes permanecem sem evento e sem notificação.
-- Em **Development**, migrations pendentes e o seed são aplicados automaticamente no startup. O seed é idempotente: só popula quando não há notas nem categorias e não roda fora de Development. Em produção, aplique migrations explicitamente antes de iniciar a aplicação.
+- Em **Development**, migrations pendentes e o seed são aplicados automaticamente no startup. O seed é idempotente: só popula quando não há notas nem categorias e não roda fora de Development. Em produção, o CD aplica as migrations explicitamente antes do deploy (ver [Publicação na Azure](#publicação-na-azure)).
 - A collation do servidor deve ser **case-insensitive** (`SQL_Latin1_General_CP1_CI_AS`), garantindo a regra de título único de categoria sem diferenciar maiúsculas de minúsculas. O mapeamento também fixa essa collation nas colunas de texto, para não depender apenas do ambiente.
 - Para criar/aplicar migrations manualmente, carregue primeiro o ambiente de Development (necessário para os user secrets):
 
@@ -128,6 +128,29 @@ Notekeeper_2026/
     --project src/NoteKeeper.Infrastructure `
     --startup-project src/NoteKeeper.Web
   ```
+
+## Publicação na Azure
+
+A publicação em produção é automática e separada em dois workflows do GitHub Actions:
+
+| Workflow | Arquivo | Quando roda | O que faz |
+|----------|---------|-------------|-----------|
+| CI | `.github/workflows/ci.yml` | `push` e `pull_request` para `main`, ou disparo manual | Compila em Release, publica o artefato `.net-app` e não acessa a Azure nem segredos de produção |
+| CD | `.github/workflows/cd.yml` | Somente quando o CI conclui **com sucesso** em `push` na `main` ou disparo manual dela | Baixa o artefato da execução do CI, configura a aplicação e publica no Web App |
+
+Recursos existentes no grupo `rg-notekeeper-backend`: Web App `app-notekeeper-backend` (slot `Production`, Canada Central), plano `pp-notekeeper-backend`, SQL Server `notekeeper-sql-prod` e banco `free-sql-db-5449137` (Central US).
+
+Antes de enviar o novo pacote, o CD executa, nesta ordem:
+
+1. Baixa o artefato `.net-app` exatamente da execução do CI que o disparou;
+2. Valida que o secret `AZURESQL_CONNECTIONSTRING` (connection string do Azure SQL, cadastrado apenas nas Settings do repositório remoto — nunca versionado nem impresso nos logs) está presente;
+3. Configura os App Settings `ConnectionStrings__DefaultConnection` (a partir do secret, sobrescrevendo o LocalDB do `appsettings.json` publicado) e `ASPNETCORE_ENVIRONMENT=Production`;
+4. Aplica as migrations pendentes no banco de produção com `dotnet ef database update` (ferramenta 10.0.16), no commit da execução do CI;
+5. Publica o pacote no Web App.
+
+Se o CI falhar ou for cancelado, o CD não publica. Se a configuração ou a migração falhar, o deploy é interrompido, a versão em execução permanece e nenhuma migration de descida (`Down`) é aplicada automaticamente. O disparo manual é feito pelo **CI** na branch `main`; o sucesso dele encadeia um novo CD.
+
+> **Pré-condição:** o runner do GitHub Actions precisa conseguir se conectar ao Azure SQL. Se o firewall do servidor bloquear o runner, o passo de migração falha antes do deploy — valide a conectividade na primeira execução e ajuste as regras do SQL Server (`notekeeper-sql-prod`) antes de insistir em publicar.
 
 ## Roadmap
 

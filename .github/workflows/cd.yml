@@ -1,0 +1,76 @@
+# Docs for the Azure Web Apps Deploy action: https://github.com/Azure/webapps-deploy
+# More GitHub Actions for Azure: https://github.com/Azure/actions
+
+name: CD
+
+on:
+  workflow_run:
+    workflows: ['CI']
+    types:
+      - completed
+    branches:
+      - 'main'
+
+jobs:
+  deploy:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') }}
+    runs-on: windows-latest
+    permissions:
+      id-token: write #This is required for requesting the JWT
+      contents: read #This is required for actions/checkout
+      actions: read #This is required to download the artifact from the CI run
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Download artifact from CI run
+        uses: actions/download-artifact@v4
+        with:
+          name: .net-app
+          path: app
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Login to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZUREAPPSERVICE_CLIENTID_D4AA28BCBEE84AA9A65FE4EAA6700296 }}
+          tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_F9A64A51C07C49B6AA165B3FA251ACB1 }}
+          subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_B9A43E1EB8B24D6DAEC2A7EF6F0BBCA2 }}
+
+      - name: Validate Azure SQL connection secret
+        env:
+          AZURESQL_CONNECTIONSTRING: ${{ secrets.AZURESQL_CONNECTIONSTRING }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:AZURESQL_CONNECTIONSTRING)) {
+              throw "Secret AZURESQL_CONNECTIONSTRING ausente ou vazio."
+          }
+
+      - name: Configure Azure App Service settings
+        env:
+          AZURESQL_CONNECTIONSTRING: ${{ secrets.AZURESQL_CONNECTIONSTRING }}
+        run: az webapp config appsettings set --resource-group rg-notekeeper-backend --name app-notekeeper-backend --settings "ConnectionStrings__DefaultConnection=$env:AZURESQL_CONNECTIONSTRING" "ASPNETCORE_ENVIRONMENT=Production" --output none
+
+      - name: Set up .NET Core
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.x'
+
+      - name: Install EF Core tools
+        run: dotnet tool install --global dotnet-ef --version 10.0.16
+
+      - name: Apply EF Core migrations to production database
+        env:
+          ConnectionStrings__DefaultConnection: ${{ secrets.AZURESQL_CONNECTIONSTRING }}
+          ASPNETCORE_ENVIRONMENT: Production
+        run: dotnet ef database update --project src/NoteKeeper.Infrastructure --startup-project src/NoteKeeper.Web
+
+      - name: Deploy to Azure Web App
+        id: deploy-to-webapp
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: 'app-notekeeper-backend'
+          slot-name: 'Production'
+          package: app

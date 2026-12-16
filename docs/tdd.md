@@ -318,7 +318,7 @@ erDiagram
 - A migration `AddNoteEvent` (prevista para a Fase de features adicionais) adiciona as colunas opcionais `DataEvento`, `HoraEvento` e `AvisoMinutosAntes` em `Notes` e o índice `(IsDeleted, DataEvento)`; notas existentes permanecem sem evento e sem notificação.
 - O `appsettings.json` do projeto Web traz a string padrão de LocalDB (sem segredo); na máquina de desenvolvimento, a string real do SQL Server 2022 em Docker é fornecida por user secrets (`ConnectionStrings:DefaultConnection`).
 - Em Development, a aplicação aplica migrations pendentes e executa o seed na inicialização (`DatabaseInitializer`), antes de disponibilizar o pipeline.
-- Em produção, migrations devem ser aplicadas explicitamente no deploy; o seed não roda.
+- Em produção, migrations são aplicadas explicitamente pelo CD antes do deploy; o seed não roda. O pipeline é separado em dois workflows: o CI (`.github/workflows/ci.yml`) compila em Release e publica o artefato `.net-app` em `push`/`pull_request` para `main` (sem acessar a Azure nem segredos) e o CD (`.github/workflows/cd.yml`) só dispara quando o CI conclui com sucesso na branch principal, baixando o artefato dessa execução e usando o commit dela (`head_sha`) para aplicar as migrations com `dotnet ef database update` (ferramenta 10.0.16). Antes das migrations, o CD define os App Settings `ConnectionStrings__DefaultConnection` (a partir do secret `AZURESQL_CONNECTIONSTRING`, nunca versionado) e `ASPNETCORE_ENVIRONMENT=Production`; falha em qualquer etapa impede o deploy, sem `Down` automático.
 
 ### 6.9 Interface de notas (Fase 4)
 
@@ -369,6 +369,8 @@ erDiagram
 | Concorrência na unicidade | Duas gravações simultâneas podem violar o índice único | Capturar a violação e devolver erro de validação amigável. |
 | Seed em produção | Dados de exemplo indesejados | Restringir o seed ao ambiente Development. |
 | Migration automática no startup | Falha de conexão impede a aplicação de subir em Development | Garantir SQL Server disponível e manter a migração explícita em produção. |
+| Runner do CD sem acesso ao Azure SQL | A migração falha antes do deploy e a nova versão não é publicada | Validar a conectividade do runner com o `notekeeper-sql-prod` na primeira execução; se o firewall bloquear, ajustar as regras do SQL Server antes de publicar (a guarda do CD já impede deploy sem migração). |
+| CD disparar sem CI verde | Publicação de código não validado em produção | O CD depende de `workflow_run` do CI com guarda de conclusão `success` e evento `push`/`workflow_dispatch`; CI de pull request, falha ou cancelamento não publicam. |
 | Campos da nota opcionais | Lista com itens sem identificação | Fallback "(Sem título)"; reavaliar a obrigatoriedade após uso real. |
 | Container Docker sem volume | Dados são perdidos se o container for recriado | O ambiente de desenvolvimento usa o container `notekeeper-sql` com o volume nomeado `notekeeper-sql-data`. |
 | Filtro não preservado após salvar ou excluir | O usuário precisa reaplicar a seleção | Comportamento aceito no MVP; o toggle de checklist preserva o filtro atual. |

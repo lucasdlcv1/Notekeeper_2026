@@ -29,12 +29,13 @@ Ver `proposal.md` — Why. O estado atual que esta proposta precisa respeitar:
 
 O job `deploy` passa a executar, nesta sequência:
 
-1. Download do artefato `.net-app` **da execução do CI que disparou o CD** (`run-id` + token, ver a decisão CI/CD abaixo);
-2. Login no Azure via OIDC (existente);
-3. **Novo:** validar que o secret de conexão está presente e não vazio;
-4. **Novo:** configurar os App Settings do Web App;
-5. **Novo:** checkout no `head_sha` da execução do CI, setup do .NET e `dotnet ef database update`;
-6. Deploy do pacote (existente).
+1. **Novo:** checkout no `head_sha` da execução do CI (antes do download: o `git clean` padrão do checkout removeria os arquivos do artefato do workspace);
+2. Download do artefato `.net-app` **da execução do CI que disparou o CD** (`run-id` + token) para a subpasta `app/` (ver a decisão CI/CD abaixo);
+3. Login no Azure via OIDC (existente);
+4. **Novo:** validar que o secret de conexão está presente e não vazio;
+5. **Novo:** configurar os App Settings do Web App;
+6. **Novo:** setup do .NET e `dotnet ef database update`;
+7. Deploy do pacote a partir de `app/` (existente, com `package:` ajustado para a subpasta).
 
 Configurar antes de migrar faz as falhas de credencial/configuração aparecerem antes de qualquer alteração no banco. A migração usa o secret diretamente (via variável de ambiente do passo), portanto não depende de o App Service já ter reiniciado com o novo App Setting. Como nenhuma etapa nova tem `continue-on-error`, a semântica padrão do GitHub Actions já garante o *fail-fast*: qualquer passo que falha encerra o job antes do deploy.
 
